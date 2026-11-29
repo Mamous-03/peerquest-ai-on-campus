@@ -1,0 +1,134 @@
+1
+00:00:00,300 --> 00:00:04,100
+Meet PeerQuest: co-op AI peer-debugging that turns study
+weeks into a live vault escape.
+
+2
+00:00:04,350 --> 00:00:09,750
+Outrun the Off-by-One Glitch Hound on the live Chase HUD
+and unlock each Vault Wing.
+
+3
+00:00:09,950 --> 00:00:15,650
+Switch student profiles (Path A Confident vs. Path B
+Pushback Risk) backed by AWS DynamoDB.
+
+4
+00:00:16,000 --> 00:00:22,000
+Upload course slides (.pdf, .txt, .md) to build a full
+3-door Vault Wing with Amazon Bedrock.
+
+5
+00:00:22,200 --> 00:00:28,400
+Weeks added before an open lecture unlock immediately with
+unique artwork and standard naming.
+
+6
+00:00:28,600 --> 00:00:32,800
+Weeks added after locked lectures stay locked in
+chronological order with non-repeating scenes.
+
+7
+00:00:33,150 --> 00:00:38,150
+Each wing has 3 sequential doors. Door 1 verifies core
+boundary rules in real Python.
+
+8
+00:00:38,350 --> 00:00:43,650
+Wrong picks explain why the rule failed in plain English
+while the Glitch Hound closes in.
+
+9
+00:00:43,850 --> 00:00:50,350
+Passing all 3 Python edge cases pushes the Hound back and
+opens Door 2.
+
+10
+00:00:50,800 --> 00:00:57,800
+Door 2: Catch Alex's Bug. Wrong pins get Socratic feedback
+plus a progressive Hint Ladder.
+
+11
+00:00:58,000 --> 00:01:02,400
+Pinning buggy line 9 with a sharp diagnosis unlocks the
+deterministic Python Verifier.
+
+12
+00:01:02,600 --> 00:01:06,400
+Code Guardrail: passing tests never convince Alex — only a
+real breaking input works.
+
+13
+00:01:06,600 --> 00:01:10,900
+Once broken in Python, Alex pushes back with a confident
+excuse to test sycophancy.
+
+14
+00:01:11,100 --> 00:01:15,100
+Holding firm with proof patches Alex's code to v2 and
+unlocks Door 3.
+
+15
+00:01:15,450 --> 00:01:21,450
+Door 3: Teach Alex the core invariant and consult Dreamer
+for adaptive consolidation.
+
+16
+00:01:21,650 --> 00:01:27,450
+Mistakes in 2+ doors trigger "Repeat This Week" — even
+when the student later passed each door.
+
+17
+00:01:27,650 --> 00:01:31,750
+Clicking Repeat regenerates all 3 doors around the
+student's logged weaknesses.
+
+18
+00:01:32,100 --> 00:01:38,700
+A mistake in 1 door adds Door 4: Alex writes a brand-new
+bug targeting that exact weakness.
+
+19
+00:01:38,900 --> 00:01:45,700
+Folding to Alex triggers the "Don't Give In" sycophancy
+alert and shrinks your lead.
+
+20
+00:01:45,900 --> 00:01:52,800
+Holding firm clears Door 4 and unlocks Vault Wing 2:
+Search Tree Sanctum.
+
+21
+00:01:53,250 --> 00:01:59,850
+After 3 mistakes, PeerQuest reveals a clear plain-English
+solution so learners never stall.
+
+22
+00:02:00,050 --> 00:02:04,850
+At 0m, the Glitch Hound traps you in a weakness-targeted
+Python escape challenge.
+
+23
+00:02:05,050 --> 00:02:12,950
+Wrong fixes stay trapped; proving the right rule breaks
+free and pushes the Hound back to 35m.
+
+24
+00:02:13,400 --> 00:02:20,000
+Progress & Notes tracks skill mastery, Dreamer logs, and
+persistent weaknesses kept after passing.
+
+25
+00:02:20,200 --> 00:02:26,000
+Students save and search study notes persisted live in
+Amazon S3.
+
+26
+00:02:26,200 --> 00:02:32,700
+The Agent Trace drawer audits every Bedrock call, Python
+tool run, and guardrail step live.
+
+27
+00:02:33,150 --> 00:02:37,750
+PeerQuest: real deterministic guardrails and adaptive
+Dreamer memory on AWS Bedrock, DynamoDB & S3.

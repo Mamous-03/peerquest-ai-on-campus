@@ -42,7 +42,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className={menuOpen ? "topbar is-open" : "topbar"}>
         <div className="topbar-inner">
           <Link href="/" className="brand-link" onClick={() => setMenuOpen(false)}>
-            <img src="/peerquest-logo.png" alt="PeerQuest" className="brand-logo-sm" />
+            <span className="brand-mark-wrap">
+              <img src="/peerquest-mark.png" alt="" className="brand-mark-img" />
+            </span>
+            <span className="brand-wordmark">
+              Peer<span className="brand-wordmark-accent">Quest</span>
+            </span>
           </Link>
 
           <button
@@ -84,6 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
               title="Distance ahead of The Off-by-One Glitch Hound"
             >
+              <img src="/story/hound-avatar.png" alt="" className="hound-pill-avatar" />
               {escapedVault
                 ? "Vault Escaped!"
                 : monsterCaught

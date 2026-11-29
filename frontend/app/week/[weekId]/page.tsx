@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { ChaseHud } from "@/components/ChaseHud";
+import { FormattedSolution } from "@/components/RewardOverlay";
 import { regenerateWeek } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -44,10 +46,10 @@ export default function WeekMissionsPage() {
     );
   }
 
-  const monsterDistance = weeksData?.monster_distance ?? 55;
-  const monsterName = weeksData?.monster_name ?? "The Glitch Hound";
+  const monsterDistance = weeksData?.monster_distance ?? 65;
+  const monsterName = weeksData?.monster_name ?? "The Off-by-One Glitch Hound";
+  const monsterCaught = Boolean(weeksData?.monster_caught || monsterDistance === 0);
   const escapedVault = Boolean(weeksData?.escaped_vault);
-  const dangerChase = monsterDistance <= 35 && !escapedVault;
 
   if (week.locked) {
     return (
@@ -121,24 +123,13 @@ export default function WeekMissionsPage() {
           </div>
         </div>
 
-        <div className="chase-hud">
-          <div className="spread">
-            <strong>{monsterName} Distance</strong>
-            <span className={`badge ${escapedVault ? "badge-pass" : dangerChase ? "badge-danger" : "badge-green"}`}>
-              {escapedVault
-                ? "Escaped · 100m"
-                : monsterDistance === 0
-                  ? "0m · Caught!"
-                  : `${monsterDistance}m / 100m lead`}
-            </span>
-          </div>
-          <div className="chase-track">
-            <div
-              className={`chase-fill ${dangerChase ? "is-danger" : ""}`}
-              style={{ width: `${Math.max(4, Math.min(100, monsterDistance))}%` }}
-            />
-          </div>
-        </div>
+        <ChaseHud
+          monsterName={monsterName}
+          monsterDistance={monsterDistance}
+          escapedVault={escapedVault}
+          monsterCaught={monsterCaught}
+          compact
+        />
       </section>
 
       {week.weakness_focus_note || (week.week_weaknesses?.length ?? 0) > 0 ? (
@@ -180,9 +171,9 @@ export default function WeekMissionsPage() {
             ) : null}
           </div>
           {week.weakness_focus_note ? (
-            <p className="muted" style={{ fontSize: "0.9rem" }}>
-              {week.weakness_focus_note}
-            </p>
+            <div className="muted" style={{ fontSize: "0.9rem" }}>
+              <FormattedSolution text={week.weakness_focus_note} />
+            </div>
           ) : null}
           {(week.week_weaknesses?.length ?? 0) > 0 ? (
             <div className="row" style={{ gap: 8 }}>

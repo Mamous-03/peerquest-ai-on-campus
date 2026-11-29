@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { FormattedSolution } from "@/components/RewardOverlay";
 import {
   deleteNote,
   searchNotesApi,
@@ -9,8 +10,24 @@ import {
 } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
+function formatDoorLabel(missionKey: string): string {
+  if (missionKey === "m1") return "Door 1";
+  if (missionKey === "m2") return "Door 2";
+  if (missionKey === "m3") return "Door 3";
+  if (missionKey === "m4_drill") return "Door 4";
+  return missionKey.toUpperCase();
+}
+
+function formatWeekLabel(weekId: string, weeks: { week_id: string; week_number: number }[] | undefined): string {
+  const matched = weeks?.find((w) => w.week_id === weekId);
+  if (matched) return `Week ${matched.week_number}`;
+  const m = weekId.match(/^week_(\d+)$/);
+  if (m) return `Week ${m[1]}`;
+  return "Custom Week";
+}
+
 export default function ProgressPage() {
-  const { learnerId, progress, notes, refreshAll } = usePeerQuest();
+  const { learnerId, weeksData, progress, notes, refreshAll } = usePeerQuest();
 
   const [title, setTitle] = useState("");
   const [topic, setTopic] = useState("");
@@ -143,14 +160,14 @@ export default function ProgressPage() {
                     {item.blueprint.outcome_branch === "path_a_mastery" ? "Mastery" : "Review Drill"}
                   </span>
                 </div>
-                <p className="muted" style={{ fontSize: "0.88rem" }}>
-                  {item.blueprint.rationale}
-                </p>
+                <div className="muted" style={{ fontSize: "0.88rem" }}>
+                  <FormattedSolution text={item.blueprint.rationale} />
+                </div>
               </div>
             ))
           ) : (
             <p className="muted">
-              Complete Mission 3 on any week to record a Dreamer study plan here.
+              Complete Door 3 on any week to record a Dreamer study plan here.
             </p>
           )}
         </section>
@@ -173,7 +190,7 @@ export default function ProgressPage() {
                   <strong>{entry.label}</strong>
                   <div className="row" style={{ gap: 6 }}>
                     <span className="badge">
-                      {entry.week_id} · {entry.mission_key.toUpperCase()}
+                      {formatWeekLabel(entry.week_id, weeksData?.weeks)} · {formatDoorLabel(entry.mission_key)}
                     </span>
                     <span className="badge badge-warn">{entry.count}x</span>
                     <span
@@ -183,9 +200,9 @@ export default function ProgressPage() {
                     </span>
                   </div>
                 </div>
-                <p className="muted" style={{ fontSize: "0.86rem" }}>
-                  {entry.last_detail}
-                </p>
+                <div className="muted" style={{ fontSize: "0.86rem" }}>
+                  <FormattedSolution text={entry.last_detail} />
+                </div>
               </div>
             ))}
           </div>

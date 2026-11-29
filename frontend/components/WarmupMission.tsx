@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { RewardOverlay } from "@/components/RewardOverlay";
+import { FormattedSolution, RewardOverlay } from "@/components/RewardOverlay";
 import { submitWarmup, type SimpleWeek, type WarmupSubmitResponse } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -56,9 +56,9 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
       <div className="workspace-grid">
       <section className="card-navy">
         <div className="spread">
-          <h2>{isCustomWarmup ? "Slide Rule Summary" : "Code Snippet"}</h2>
+          <h2>{isCustomWarmup ? "Core Rule Snippet" : "Code Snippet"}</h2>
           <span className="badge badge-green">
-            {isCustomWarmup ? "Slide Rule Check" : "Python Check"}
+            {isCustomWarmup ? "Rule Check" : "Python Check"}
           </span>
         </div>
         <p className="muted">{week.warmup_prompt}</p>
@@ -96,13 +96,14 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         </div>
         <p className="muted">
           {isCustomWarmup
-            ? "Choose the rule from your uploaded slides and verify it."
+            ? "Choose one rule below and verify it."
             : "Choose one line below and test it in Python."}
         </p>
 
         {week.adaptation_mode === "regenerate_week" && week.weakness_focus_note ? (
           <div className="alert alert-warn" style={{ fontSize: "0.88rem" }}>
-            <strong>Weakness Focus:</strong> {week.weakness_focus_note}
+            <strong>Weakness Focus:</strong>{" "}
+            <FormattedSolution text={week.weakness_focus_note} />
           </div>
         ) : null}
 
@@ -126,7 +127,7 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
             {submitting
               ? "Checking Rule..."
               : isCustomWarmup
-                ? "Check Slide Rule"
+                ? "Run Rule Checks"
                 : "Run Python Tests"}
           </button>
         </form>
@@ -134,8 +135,8 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         {result ? (
           <div className="stack">
             <div className={`alert ${result.passed ? "alert-pass" : "alert-warn"}`}>
-              <strong>{result.passed ? "Passed: " : "Try again: "}</strong>
-              {result.feedback}
+              <strong>{result.passed ? "Passed: " : "Why that missed: "}</strong>
+              <FormattedSolution text={result.feedback} />
             </div>
 
             {result.test_results.map((tc) => (
@@ -162,8 +163,10 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
             ) : result.solution_revealed ? (
               <div className="stack" style={{ gap: 10 }}>
                 <div className="solution-box" style={{ textAlign: "left" }}>
-                  <strong>Good Luck Next Time! (Solution Revealed)</strong>
-                  <p>{revealedSolution ?? result.solution_summary}</p>
+                  <strong>Good Luck Next Time! — How to Solve This</strong>
+                  <FormattedSolution
+                    text={revealedSolution ?? result.solution_summary ?? ""}
+                  />
                 </div>
                 <Link
                   href={`/week/${week.week_id}/mission/2`}
@@ -187,7 +190,7 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         }
         subtitle={
           revealedSolution && !result?.passed
-            ? "After 3 tries, we revealed the safe rule so you can keep moving forward."
+            ? "After 3 tries, here is the right rule and why it works so you can move forward."
             : "Your rule passed all checks and pushed the Glitch Hound back. Door 2 is now open!"
         }
         badgeText={
@@ -199,8 +202,8 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         monsterDistance={result?.monster_distance}
         ctaLabel={
           revealedSolution && !result?.passed
-            ? "Move to Door 2 ->"
-            : "Enter Door 2: Catch Alex's Bug ->"
+            ? "Move to Door 2 →"
+            : "Enter Door 2: Catch Alex's Bug →"
         }
         ctaHref={`/week/${week.week_id}/mission/2`}
         onClose={() => setRewardOpen(false)}

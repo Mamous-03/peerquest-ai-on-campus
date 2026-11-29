@@ -77,7 +77,7 @@ export function UploadSlidesModal({
           <div>
             <h2 id="upload-modal-title">Add Study Week from Slides</h2>
             <p className="muted">
-              Upload course slides (.pdf, .txt, or .md) to save notes and build 3 practice missions.
+              Upload course slides (.pdf, .txt, or .md) to add a full 3-door Vault Wing week.
             </p>
           </div>
           <button
@@ -118,6 +118,9 @@ export function UploadSlidesModal({
                 onChange={(e) => setWeekLabel(e.target.value)}
                 placeholder={`Week ${nextWeekNumber}`}
               />
+              <span className="muted" style={{ fontSize: "0.8rem" }}>
+                Use any week number, e.g. Week 5 or Week 9.
+              </span>
             </label>
             <label className="stack" style={{ gap: 6 }}>
               <strong>Topic Title (optional)</strong>
@@ -141,7 +144,7 @@ export function UploadSlidesModal({
               className="btn btn-green"
               disabled={uploading || !backendOnline}
             >
-              {uploading ? "Building Week..." : "Build 3-Mission Week"}
+              {uploading ? "Adding Week..." : "Add Week to Quest"}
             </button>
           </div>
         </form>

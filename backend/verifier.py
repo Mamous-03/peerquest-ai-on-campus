@@ -1691,10 +1691,10 @@ def grade_patch_mission(
     mistakes: list[str] = []
 
     if not order_correct:
-        mistakes.append("Mission 2 Patch: code blocks are in the wrong execution order.")
+        mistakes.append("Code blocks are in the wrong execution order.")
 
     if selected_condition_id not in valid_conditions:
-        mistakes.append(f"Mission 2 Patch: unknown condition '{selected_condition_id}'.")
+        mistakes.append("Select one of the listed rule options before running the checks.")
         for label, _, _, expected in spec["tests"]:
             test_results.append(
                 PatchTestCaseResult(
@@ -1722,9 +1722,17 @@ def grade_patch_mission(
         )
 
     if not condition_correct:
-        mistakes.append(
-            f"Mission 2 Patch: selected loop guard '{selected_condition_id}' failed edge-case tests."
-        )
+        chosen_opt = next((opt for opt in spec["conditions"] if opt.condition_id == selected_condition_id), None)
+        chosen_code = chosen_opt.code if chosen_opt else selected_condition_id
+        first_fail = next((tc for tc in test_results if not tc.passed), None)
+        if first_fail is not None:
+            mistakes.append(
+                f"Rule `{chosen_code}` failed on '{first_fail.label}': it gave {first_fail.actual_text} instead of {first_fail.expected_text}. Check how this rule behaves on that edge case and try another option."
+            )
+        else:
+            mistakes.append(
+                f"Rule `{chosen_code}` failed an edge-case check. Compare the boundary condition on small inputs and try another option."
+            )
 
     passed = order_correct and condition_correct and all_tests_passed
     return passed, order_correct, condition_correct, test_results, mistakes
@@ -2194,15 +2202,15 @@ def grade_teach_mission(
     mistakes: list[str] = []
 
     if selected_option_id not in valid_options:
-        mistakes.append(f"Mission 3 Teach Alex: unknown concept rule '{selected_option_id}'.")
+        mistakes.append("Select one of the listed rule options before checking with Alex.")
     elif not option_correct:
         mistakes.append(
-            f"Mission 3 Teach Alex: misconception chosen ({selected_option_id}) on {spec['concept_title']}."
+            "That rule still fails on edge cases. Pick the option that keeps the core data-structure rule true on every step."
         )
 
     if not explanation_clear:
         mistakes.append(
-            f"Mission 3 Teach Alex: incomplete explanation of {spec['concept_title']}."
+            "Add one clear sentence explaining what the rule checks and what goes wrong if you skip it."
         )
 
     passed = option_correct and explanation_clear

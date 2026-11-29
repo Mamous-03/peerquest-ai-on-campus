@@ -122,10 +122,11 @@ class AgentOrchestrator:
         ]
         mistakes: list[str] = []
         if chosen_id not in valid_ids:
-            mistakes.append(f"Unknown warmup option '{chosen_id}'.")
+            mistakes.append("Select one of the listed options before checking your answer.")
         elif not passed:
+            first_fail_note = custom_warmup.checks[0].fail_note if custom_warmup.checks else "This option misses an edge case."
             mistakes.append(
-                f"Slide rule check did not hold for option '{chosen_id}'. Review the boundary rule in the slides."
+                f"That choice did not pass the rule checks: {first_fail_note} Compare the options against the summary above and try again."
             )
 
         trace = self.record_trace(
@@ -333,16 +334,14 @@ class AgentOrchestrator:
             )
             mistakes: list[str] = []
             if selected_option_id not in valid_opts:
-                mistakes.append(
-                    f"Mission 3 Teach Alex: unknown concept rule '{selected_option_id}'."
-                )
+                mistakes.append("Select one of the listed rule options before checking with Alex.")
             elif not option_correct:
                 mistakes.append(
-                    f"Mission 3 Teach Alex: misconception chosen on {custom_teach.concept_title}."
+                    "That rule still fails on edge cases. Pick the option that keeps the core rule true on every step."
                 )
             if not explanation_clear:
                 mistakes.append(
-                    f"Mission 3 Teach Alex: write a clearer sentence explaining {custom_teach.concept_title}."
+                    "Add one clear sentence explaining what the rule checks and what goes wrong if you skip it."
                 )
             passed = option_correct and explanation_clear
         else:

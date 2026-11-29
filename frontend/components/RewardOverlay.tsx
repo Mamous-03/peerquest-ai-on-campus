@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 const CONFETTI_PIECES = [
   { left: "8%", delay: "0ms", color: "#c084fc" },
@@ -19,10 +20,58 @@ const CONFETTI_PIECES = [
 
 export type OverlayVariant = "mission" | "week" | "regenerate" | "auto_advance";
 
+function renderInlineCode(text: string): ReactNode[] {
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
+      return (
+        <code key={idx} className="inline-code-pill">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+export function FormattedSolution({ text }: { text: string }) {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (lines.length <= 1) {
+    return <span>{renderInlineCode(text)}</span>;
+  }
+
+  return (
+    <div className="solution-lines">
+      {lines.map((line, idx) => {
+        const prefixMatch = line.match(
+          /^(Correct rule|Bug on Line \d+|Fix|Why it works|Why|Failing test|Tip):\s*(.*)$/i,
+        );
+        if (prefixMatch) {
+          return (
+            <div key={idx} className="solution-line">
+              <span className="solution-line-label">{prefixMatch[1]}:</span>{" "}
+              <span>{renderInlineCode(prefixMatch[2])}</span>
+            </div>
+          );
+        }
+        return (
+          <div key={idx} className="solution-line">
+            {renderInlineCode(line)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function BurstIcon({ variant }: { variant: OverlayVariant }) {
   if (variant === "regenerate") {
     return (
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 6 6 18" />
         <path d="m6 6 12 12" />
       </svg>
@@ -30,7 +79,7 @@ function BurstIcon({ variant }: { variant: OverlayVariant }) {
   }
   if (variant === "auto_advance") {
     return (
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <path d="M5 12h14" />
         <path d="m12 5 7 7-7 7" />
       </svg>
@@ -44,7 +93,7 @@ function BurstIcon({ variant }: { variant: OverlayVariant }) {
     );
   }
   return (
-    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M20 6 9 17l-5-5" />
     </svg>
   );
@@ -138,14 +187,14 @@ export function RewardOverlay({
         </div>
 
         <h2>{title}</h2>
-        <p className="muted" style={{ maxWidth: "42ch" }}>
-          {subtitle}
-        </p>
+        <div className="muted" style={{ maxWidth: "46ch", textAlign: "center" }}>
+          <FormattedSolution text={subtitle} />
+        </div>
 
         {solutionBox ? (
-          <div className="solution-box">
-            <strong>Revealed Solution</strong>
-            <p>{solutionBox}</p>
+          <div className="solution-box" style={{ textAlign: "left" }}>
+            <strong>How to Solve This</strong>
+            <FormattedSolution text={solutionBox} />
           </div>
         ) : null}
 

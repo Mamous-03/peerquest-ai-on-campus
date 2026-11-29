@@ -1086,7 +1086,12 @@ class GeneratedChapterRecordSchema(BaseModel):
     chapter_id: str = Field(min_length=1, max_length=80)
     learner_id: str = Field(min_length=1, max_length=64)
     week_label: str = Field(min_length=1, max_length=64)
+    week_number: Optional[int] = Field(default=None, ge=1, le=99)
     theme: str = Field(min_length=1, max_length=120)
+    story_image: Optional[str] = Field(default=None, max_length=240)
+    story_image_alt: Optional[str] = Field(default=None, max_length=200)
+    wing_name: Optional[str] = Field(default=None, max_length=80)
+    short_summary: Optional[str] = Field(default=None, max_length=80)
     created_at_utc: str = Field(min_length=10, max_length=64)
     storage_backend: Literal["s3", "memory"]
     s3_key: Optional[str] = Field(default=None, max_length=240)

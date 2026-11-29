@@ -1007,7 +1007,7 @@ class PeerQuestBedrockClient:
                 storyline_title=theme[:140],
                 monster_name="PeerQuest Review",
                 storyline_hook=(
-                    f"Practice {topic_summary} across 3 short missions and review your study notes."
+                    f"Master {topic_summary} across 3 vault doors to outrun the Glitch Hound."
                 )[:400],
                 final_escape_message=f"Completed {week_label} and reviewed {topic_summary}."[:300],
                 missions=[

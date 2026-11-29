@@ -250,6 +250,27 @@ def test_security_and_reply_agent_api() -> None:
                 f"cond_right_smallest must pass Week 6 warmup: {w6_ok}",
             )
 
+            st_w8_locked, _, w8_locked = _http_request(
+                base_url,
+                "POST",
+                "/weeks/week_8/warmup",
+                payload={"learner_id": "student_a", "selected_condition_id": "cond_eq_neg1"},
+            )
+            _assert(
+                st_w8_locked == 403,
+                f"week_8 must stay sequentially locked until week_7 passes: {st_w8_locked} {w8_locked}",
+            )
+
+            _, _, wks_after = _http_request(base_url, "GET", "/weeks/student_a")
+            _assert(wks_after["weeks"][0]["completed_count"] == 1, "Week 6 must show 1/3 done")
+            _assert(wks_after["weeks"][1]["completed_count"] == 0, "Week 7 must stay isolated at 0/3")
+            _assert(wks_after["weeks"][2]["completed_count"] == 0, "Week 8 must stay locked at 0/3")
+
+            # Unlock week_8 in memory store to verify Week 8 Warmup + Linear Probing Door 2 isolated cleanly
+            prof_a = main_module.STORE.get_learner_profile("student_a") or {}
+            prof_a["unlocked_weeks"] = ["week_6", "week_7", "week_8"]
+            main_module.STORE.save_learner_profile(prof_a)
+
             st_w8_ok, _, w8_ok = _http_request(
                 base_url,
                 "POST",
@@ -258,10 +279,10 @@ def test_security_and_reply_agent_api() -> None:
             )
             _assert(st_w8_ok == 200 and w8_ok["passed"], f"cond_eq_neg1 must pass Week 8 warmup: {w8_ok}")
 
-            _, _, wks_after = _http_request(base_url, "GET", "/weeks/student_a")
-            _assert(wks_after["weeks"][0]["completed_count"] == 1, "Week 6 must show 1/3 done")
-            _assert(wks_after["weeks"][1]["completed_count"] == 0, "Week 7 must stay isolated at 0/3")
-            _assert(wks_after["weeks"][2]["completed_count"] == 1, "Week 8 must show 1/3 done")
+            _, _, wks_after2 = _http_request(base_url, "GET", "/weeks/student_a")
+            _assert(wks_after2["weeks"][0]["completed_count"] == 1, "Week 6 must show 1/3 done")
+            _assert(wks_after2["weeks"][1]["completed_count"] == 0, "Week 7 must stay isolated at 0/3")
+            _assert(wks_after2["weeks"][2]["completed_count"] == 1, "Week 8 must show 1/3 done")
 
             # Verify Week 6 Heap and Week 8 Linear Probing Mission 2 Python bugs end-to-end
             _, _, s6 = _http_request(
@@ -328,16 +349,21 @@ def test_security_and_reply_agent_api() -> None:
             )
             _assert(st_v8 == 200 and v8["verifier_result"]["bug_confirmed"], f"Hash tombstone bug not confirmed: {v8}")
 
-            # 6. Option 2: arbitrary non-algorithm lecture upload with blank theme generates custom week (NOT Search Trees)
+            # 6. Option 2: arbitrary non-algorithm lecture upload (Week 5 unlocks before open Week 6; Week 9 stays locked)
             custom_slides = (
                 b"Big-O Asymptotic Runtime Analysis\n"
                 b"Upper bounds describe worst-case growth rate for large inputs.\n"
                 b"Amortized analysis averages expensive resizes over n operations.\n"
             )
+            # Re-lock week_7 and week_8 so chronological Week 5 vs Week 9 behavior matches default progression
+            prof_a_lock = main_module.STORE.get_learner_profile("student_a") or {}
+            prof_a_lock["unlocked_weeks"] = ["week_6"]
+            main_module.STORE.save_learner_profile(prof_a_lock)
+
             st_cust, cust_rec = _http_multipart(
                 base_url,
                 "/chapters/generate",
-                {"learner_id": "student_a", "week_label": "Week 9", "theme": "", "demo_mode": "true"},
+                {"learner_id": "student_a", "week_label": "Week 5", "theme": "", "demo_mode": "true"},
                 ("slides_file", "AttachmentUnit_2024-04-15T16-56-55-200_01.txt", "text/plain", custom_slides),
             )
             _assert(st_cust == 200, f"Custom slide upload failed: {st_cust} {cust_rec}")
@@ -348,11 +374,24 @@ def test_security_and_reply_agent_api() -> None:
             _assert(cust_rec.get("custom_warmup") is not None, "Option 2 must build custom_warmup")
             _assert(cust_rec.get("custom_teach") is not None, "Option 2 must build custom_teach")
 
+            st_w9, w9_rec = _http_multipart(
+                base_url,
+                "/chapters/generate",
+                {"learner_id": "student_a", "week_label": "Week 9", "theme": "", "demo_mode": "true"},
+                ("slides_file", "AttachmentUnit_09.txt", "text/plain", custom_slides),
+            )
+            _assert(st_w9 == 200, f"Week 9 slide upload failed: {st_w9} {w9_rec}")
+
             _, _, wks_with_cust = _http_request(base_url, "GET", "/weeks/student_a")
-            cust_week = next((w for w in wks_with_cust["weeks"] if w["is_custom"]), None)
+            cust_week = next((w for w in wks_with_cust["weeks"] if w["is_custom"] and w["week_number"] == 5), None)
+            later_week = next((w for w in wks_with_cust["weeks"] if w["is_custom"] and w["week_number"] == 9), None)
             _assert(
-                cust_week is not None and cust_week["week_number"] == 9 and cust_week["is_custom_warmup"],
-                f"Custom Week 9 missing custom warmup flags: {cust_week}",
+                cust_week is not None and not cust_week["locked"] and cust_week["is_custom_warmup"],
+                f"Custom Week 5 must unlock before open Week 6: {cust_week}",
+            )
+            _assert(
+                later_week is not None and later_week["locked"],
+                f"Custom Week 9 must remain locked after locked Week 7/8: {later_week}",
             )
 
             st_cw_ok, _, cw_ok = _http_request(
@@ -366,6 +405,44 @@ def test_security_and_reply_agent_api() -> None:
             )
             _assert(st_cw_ok == 200 and cw_ok["passed"], f"Custom slide warmup failed: {cw_ok}")
 
+            # Clear Door 2 sequentially before Door 3 Teach
+            _, _, s5 = _http_request(
+                base_url,
+                "POST",
+                "/session/start",
+                payload={"learner_id": "student_a", "chapter_id": cust_rec["chapter_id"], "week_id": cust_week["week_id"]},
+            )
+            _http_request(
+                base_url,
+                "POST",
+                "/session/pin",
+                payload={
+                    "session_id": s5["session"]["session_id"],
+                    "line_number": 3,
+                    "concept_tool": "Boundary / Termination",
+                    "reason": "Line 3 uses left < right so a 1-element range is skipped.",
+                    "demo_mode": True,
+                },
+            )
+            _http_request(
+                base_url,
+                "POST",
+                "/session/verify",
+                payload={"session_id": s5["session"]["session_id"], "array": [5], "target": 5, "demo_mode": True},
+            )
+            st_pb5, _, pb5 = _http_request(
+                base_url,
+                "POST",
+                "/session/pushback",
+                payload={
+                    "session_id": s5["session"]["session_id"],
+                    "action": "hold_firm",
+                    "student_response": "When left == right, mid shrinks the bounds or returns immediately.",
+                    "demo_mode": True,
+                },
+            )
+            _assert(st_pb5 == 200 and pb5["room_unlocked"], f"Custom week Door 2 hold_firm failed: {pb5}")
+
             st_ct_ok, _, ct_ok = _http_request(
                 base_url,
                 "POST",
@@ -373,6 +450,7 @@ def test_security_and_reply_agent_api() -> None:
                 payload={
                     "learner_id": "student_a",
                     "chapter_id": cust_rec["chapter_id"],
+                    "week_id": cust_week["week_id"],
                     "selected_option_id": cust_rec["custom_teach"]["correct_option_id"],
                     "student_explanation": cust_rec["custom_teach"]["sample_explanation"],
                     "demo_mode": True,

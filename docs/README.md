@@ -1,5 +1,16 @@
 # Documentation (`/docs`)
 
-Penny owns `/docs`.
+Complete hackathon deliverables for **PeerQuest (FlipPeer)** (`team11`, Reply Student Tech Clash · AI on Campus & Devpost):
 
-This folder holds the Level 1 design deliverables, playtest logs, screenshots, presentation slides, and Devpost submission text.
+| File / Folder | Purpose | Checklist Mapping |
+| --- | --- | --- |
+| [`../README.md`](../README.md) | Main project guide, setup steps, multi-outcome demo steps, inline architecture & screenshots | Level 2 · Prototype Coding (`1`–`6`) |
+| [`LEVEL1_TEMPLATE.md`](LEVEL1_TEMPLATE.md) | Problem, Idea in plain language, 10 PM use scenario, Target User, Evidence metrics, Rehearsed 3-minute pitch script | Level 1 · Idea (`1`–`6`) |
+| [`TESTING_FEEDBACK.md`](TESTING_FEEDBACK.md) | Automated verification suites + recorded iterative playtest feedback & fixes shipped | Level 2 · Item `5` (`Testing feedback recorded`) |
+| [`ARCHITECTURE_AND_PROMPTS.md`](ARCHITECTURE_AND_PROMPTS.md) | Mermaid architecture diagram, guardrails/tools matrix, all 3 versioned prompts overview, full screenshot walkthrough | Level 2 · Item `6` (`Architecture diagram, screenshots, prompts overview`) |
+| [`DEVPOST_SUBMISSION.md`](DEVPOST_SUBMISSION.md) | Ready-to-paste Devpost Markdown sections, tags, links, 3:2 image gallery guide, and video upload guide | Devpost Project Submission Form |
+| [`API_CONTRACT.md`](API_CONTRACT.md) | REST endpoint contract between FastAPI `/backend` and Next.js `/frontend` | Engineering Reference |
+| [`REQUIREMENTS.md`](REQUIREMENTS.md) | Earlier branch redesign & requirement tracking log | History Reference |
+| [`demo/peerquest-devpost-demo.mp4`](demo/peerquest-devpost-demo.mp4) & [`.srt`](demo/peerquest-devpost-demo.srt) | Full HD `2m 38s` subtitled walkthrough video with instrumental music | Demo Video (`YouTube/Vimeo` upload) |
+| [`screenshots/`](screenshots/) | 11 full `1920x1080` un-subtitled UI screenshots | README & Architecture Docs |
+| [`devpost_gallery/`](devpost_gallery/) | 12 pre-framed `1500x1000` (`3:2` ratio, `< 1 MB`) cards | Devpost `Image gallery` |

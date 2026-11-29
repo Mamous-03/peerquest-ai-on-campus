@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { RewardOverlay, type OverlayVariant } from "@/components/RewardOverlay";
+import {
+  FormattedSolution,
+  RewardOverlay,
+  type OverlayVariant,
+} from "@/components/RewardOverlay";
 import {
   regenerateWeek,
   runDreamCycle,
@@ -181,28 +185,33 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         setRewardState({
           open: true,
           variant: "regenerate",
-          title: "Week Needs Regeneration",
+          title: "Repeat This Week",
           subtitle: res.adaptation.reason,
-          badgeText: `Regeneration Required · Round ${rnd}`,
+          badgeText: `Repeat Week · Round ${rnd}`,
           monsterDistance: res.monster_distance,
-          ctaLabel: `Regenerate Week Missions (Round ${rnd}) ->`,
+          ctaLabel: `Repeat Week with New Doors (Round ${rnd}) →`,
           actionType: "regenerate",
         });
       } else if (res.adaptation?.action === "none" && res.blueprint.outcome_branch === "path_a_mastery") {
-        const escaped = week.week_id === "week_8";
+        const allWeeks = weeksData?.weeks ?? [];
+        const lastWeekId = allWeeks[allWeeks.length - 1]?.week_id;
+        const escaped = Boolean(
+          !res.unlocked_next_week_id &&
+            (res.monster_distance === 100 || (lastWeekId && week.week_id === lastWeekId)),
+        );
         const unlockedNext = res.unlocked_next_week_id;
         setRewardState({
           open: true,
           variant: "week",
           title: escaped ? "Glitch Vault Escaped!" : "Vault Wing Cleared!",
           subtitle: escaped
-            ? "You sealed all 3 Vault Wings and outran the Glitch Hound to 100m!"
+            ? "You sealed all Vault Wings and outran the Glitch Hound to 100m!"
             : unlockedNext
               ? `You cleared ${week.title} and unlocked the next Vault Wing.`
               : `You cleared ${week.title} cleanly and pushed the Glitch Hound back!`,
           badgeText: escaped ? "Vault Escaped · 100m" : "Wing Complete · +15m",
           monsterDistance: res.monster_distance,
-          ctaLabel: unlockedNext ? "Enter Next Vault Wing ->" : "Back to Escape Map ->",
+          ctaLabel: unlockedNext ? "Enter Next Vault Wing →" : "Back to Escape Map →",
           ctaHref: unlockedNext ? `/week/${unlockedNext}` : "/",
         });
       }
@@ -235,6 +244,9 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
   }
 
   const unlockedCid = dreamResult?.blueprint.unlocked_chapter_id;
+  const matchedWeekByCid = unlockedCid
+    ? weeksData?.weeks.find((w) => w.chapter_id === unlockedCid)?.week_id
+    : undefined;
   const nextWeekId =
     unlockedCid === "chapter_week6_min_heap" ||
     unlockedCid === "chapter_week6_drill_sift_up" ||
@@ -248,7 +260,7 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
             unlockedCid === "chapter_week8_drill_wrap" ||
             unlockedCid === "chapter_week8_drill_steps"
           ? "week_8"
-          : (weeksData?.recommended_week_id ?? "week_6");
+          : (matchedWeekByCid ?? weeksData?.recommended_week_id ?? "week_6");
 
   const displayedWeaknesses = dreamResult?.weakness_logs ?? week.week_weaknesses ?? [];
   const adaptationAction = dreamResult?.adaptation?.action;
@@ -341,12 +353,12 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         {teachResult ? (
           revealedSolution && !teachResult.passed ? (
             <div className="solution-box" style={{ textAlign: "left" }}>
-              <strong>Good Luck Next Time! (Solution Revealed)</strong>
-              <p>{revealedSolution}</p>
+              <strong>Good Luck Next Time! — How to Solve This</strong>
+              <FormattedSolution text={revealedSolution} />
             </div>
           ) : (
             <div className={`alert ${teachResult.passed ? "alert-pass" : "alert-warn"}`}>
-              <strong>Alex:</strong> {teachResult.peer_response.message}
+              <strong>Alex:</strong> <FormattedSolution text={teachResult.peer_response.message} />
             </div>
           )
         ) : null}
@@ -406,38 +418,50 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
                   {adaptationAction === "regenerate_week"
                     ? `Regeneration Required (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}):`
                     : adaptationAction === "add_alex_drill"
-                      ? "Added Mission 4 Alex Weakness Drill:"
+                      ? "Added Door 4 Alex Weakness Drill:"
                       : "Next Focus:"}
                 </strong>{" "}
                 <span>{dreamResult.blueprint.next_chapter_title}</span>
               </div>
-              <p style={{ marginTop: 6 }}>{dreamResult.blueprint.rationale}</p>
+              <div style={{ marginTop: 6 }}>
+                <FormattedSolution text={dreamResult.blueprint.rationale} />
+              </div>
             </div>
 
             {displayedWeaknesses.length > 0 ? (
               <div className="card-soft">
                 <strong>Logged Weaknesses &amp; Mistake Counts</strong>
                 <div className="stack" style={{ gap: 6 }}>
-                  {displayedWeaknesses.map((entry) => (
-                    <div
-                      key={`${entry.week_id}-${entry.mission_key}-${entry.weakness_code}`}
-                      className="spread"
-                      style={{ fontSize: "0.86rem" }}
-                    >
-                      <span>
-                        {entry.label}{" "}
-                        <span className="muted">({entry.mission_key.toUpperCase()})</span>
-                      </span>
-                      <div className="row" style={{ gap: 6 }}>
-                        <span className="badge badge-warn">{entry.count}x</span>
-                        <span
-                          className={`badge ${entry.passed_mission ? "badge-pass" : "badge-danger"}`}
-                        >
-                          {entry.passed_mission ? "Passed" : "Active"}
+                  {displayedWeaknesses.map((entry) => {
+                    const doorLabel =
+                      entry.mission_key === "m1"
+                        ? "Door 1"
+                        : entry.mission_key === "m2"
+                          ? "Door 2"
+                          : entry.mission_key === "m3"
+                            ? "Door 3"
+                            : "Door 4";
+                    return (
+                      <div
+                        key={`${entry.week_id}-${entry.mission_key}-${entry.weakness_code}`}
+                        className="spread"
+                        style={{ fontSize: "0.86rem" }}
+                      >
+                        <span>
+                          {entry.label}{" "}
+                          <span className="muted">({doorLabel})</span>
                         </span>
+                        <div className="row" style={{ gap: 6 }}>
+                          <span className="badge badge-warn">{entry.count}x</span>
+                          <span
+                            className={`badge ${entry.passed_mission ? "badge-pass" : "badge-danger"}`}
+                          >
+                            {entry.passed_mission ? "Passed" : "Active"}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
@@ -460,7 +484,7 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
             <div className="row">
               {adaptationAction === "add_alex_drill" ? (
                 <Link href={`/week/${week.week_id}/mission/4`} className="btn btn-green">
-                  Start Mission 4: Catch Alex&apos;s Weakness Bug &rarr;
+                  Start Door 4: Catch Alex&apos;s Weakness Bug &rarr;
                 </Link>
               ) : adaptationAction === "regenerate_week" ? (
                 <button
@@ -471,7 +495,7 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
                 >
                   {regenBusy
                     ? "Regenerating Week..."
-                    : `Regenerate Week Missions (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}) ->`}
+                    : `Regenerate Week Missions (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}) →`}
                 </button>
               ) : (
                 <Link
@@ -479,8 +503,8 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
                   className="btn btn-navy"
                 >
                   {dreamResult.unlocked_next_week_id
-                    ? "Enter Next Vault Wing ->"
-                    : "Open Recommended Wing ->"}
+                    ? "Enter Next Vault Wing →"
+                    : "Open Recommended Wing →"}
                 </Link>
               )}
               <Link href="/progress" className="btn btn-outline">

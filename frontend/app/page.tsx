@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ChaseHud } from "@/components/ChaseHud";
 import { UploadSlidesModal } from "@/components/UploadSlidesModal";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -12,57 +13,52 @@ export default function HomePage() {
   const weeks = weeksData?.weeks ?? [];
   const recommendedId = weeksData?.recommended_week_id ?? "week_6";
   const storylineTitle = weeksData?.storyline_title ?? "Escape the Glitch Vault";
-  const monsterName = weeksData?.monster_name ?? "The Glitch Hound";
-  const monsterDistance = weeksData?.monster_distance ?? 55;
+  const monsterName = weeksData?.monster_name ?? "The Off-by-One Glitch Hound";
+  const monsterDistance = weeksData?.monster_distance ?? 65;
+  const monsterCaught = Boolean(weeksData?.monster_caught || monsterDistance === 0);
   const escapedVault = Boolean(weeksData?.escaped_vault);
-  const dangerChase = monsterDistance <= 35 && !escapedVault;
 
   return (
     <div className="stack" style={{ gap: 20 }}>
       <section className="quest-hero" aria-label="Storyline and vault chase">
-        <header className="page-head">
-          <div>
-            <span className="badge badge-green">Story Mode</span>
-            <h1 style={{ marginTop: 8 }}>
-              <em className="quest-title-accent">{storylineTitle}</em>
-            </h1>
-            <p className="page-sub">
-              Clear all 3 vault doors in a wing to unlock the next wing and stay ahead of{" "}
-              {monsterName}.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-green"
-            onClick={() => setUploadOpen(true)}
-          >
-            + Add Week from Slides
-          </button>
-        </header>
-
-        <div className="chase-hud">
-          <div className="spread" style={{ gap: 12, flexWrap: "wrap" }}>
+        <div className="quest-hero-split">
+          <header className="page-head" style={{ alignItems: "flex-start" }}>
             <div>
-              <strong>{monsterName} Chase</strong>
-              <p className="muted" style={{ fontSize: "0.86rem", marginTop: 2 }}>
-                {escapedVault
-                  ? "Vault escaped! You cleared every wing ahead of the Glitch Hound."
-                  : dangerChase
-                    ? "Warning: The Glitch Hound is closing in. Pass your next door carefully."
-                    : "Pass doors and hold firm against Alex to push your lead toward 100m."}
+              <span className="badge badge-green">Story Mode</span>
+              <h1 style={{ marginTop: 8 }}>
+                <em className="quest-title-accent">{storylineTitle}</em>
+              </h1>
+              <p className="page-sub">
+                Clear all 3 vault doors in a wing to unlock the next wing and stay ahead of{" "}
+                {monsterName}.
               </p>
+              <div style={{ marginTop: 14 }}>
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  onClick={() => setUploadOpen(true)}
+                >
+                  + Add Week from Slides
+                </button>
+              </div>
             </div>
-            <span className={`badge ${escapedVault ? "badge-pass" : dangerChase ? "badge-danger" : "badge-green"}`}>
-              {escapedVault ? "Escaped · 100m" : `${monsterDistance}m / 100m lead`}
-            </span>
-          </div>
-          <div className="chase-track" aria-label="Distance ahead of Glitch Hound">
-            <div
-              className={`chase-fill ${dangerChase ? "is-danger" : ""}`}
-              style={{ width: `${Math.max(8, Math.min(100, monsterDistance))}%` }}
+          </header>
+
+          <div className="week-hero-media">
+            <img
+              src="/story/hero-vault-chase.png"
+              alt="The Off-by-One Glitch Hound charging through the Glitch Vault"
+              className="week-hero-img"
             />
           </div>
         </div>
+
+        <ChaseHud
+          monsterName={monsterName}
+          monsterDistance={monsterDistance}
+          escapedVault={escapedVault}
+          monsterCaught={monsterCaught}
+        />
       </section>
 
       {loading && weeks.length === 0 ? (
@@ -119,8 +115,6 @@ export default function HomePage() {
                         <span className="badge badge-pass">Cleared</span>
                       ) : isRecommended ? (
                         <span className="badge badge-green">Recommended</span>
-                      ) : week.is_custom ? (
-                        <span className="badge">Uploaded</span>
                       ) : (
                         <span className="badge">Unlocked</span>
                       )}

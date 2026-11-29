@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { FormattedSolution } from "@/components/RewardOverlay";
 import { submitEscapeChallenge, type EscapeSubmitResponse } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -103,7 +104,7 @@ export function MonsterCaughtModal() {
             </div>
 
             <div className="alert alert-warn" style={{ fontSize: "0.86rem" }}>
-              <strong>Logged Weakness Trigger:</strong> {challenge.weakness_evidence}
+              <strong>Why this challenge appeared:</strong> {challenge.weakness_evidence}
             </div>
 
             <pre className="code-pre">
@@ -136,7 +137,8 @@ export function MonsterCaughtModal() {
               {result && !result.passed ? (
                 <div className="stack" style={{ gap: 6 }}>
                   <div className="alert alert-danger" style={{ fontSize: "0.86rem" }}>
-                    <strong>Still trapped:</strong> {result.feedback}
+                    <strong>Still trapped:</strong>{" "}
+                    <FormattedSolution text={result.feedback} />
                   </div>
                   {result.test_results.map((tc) => (
                     <div key={tc.label} className="card-soft" style={{ padding: "10px 12px", gap: 2 }}>

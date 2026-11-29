@@ -158,13 +158,54 @@ textarea::placeholder {
   font-weight: 800;
   font-size: 1.1rem;
   color: #ffffff;
+  text-decoration: none;
+  flex-shrink: 0;
 }
 
-.brand-logo-sm {
-  height: 30px;
-  width: auto;
-  display: block;
+.brand-mark-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  padding: 4px;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(192, 132, 252, 0.36), rgba(35, 30, 61, 0.96));
+  border: 1px solid rgba(196, 181, 253, 0.42);
+  box-shadow: 0 0 18px rgba(124, 92, 255, 0.42);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.brand-mark-img {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+  display: block;
+}
+
+.brand-wordmark {
+  font-size: 1.22rem;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.brand-wordmark-accent {
+  background: linear-gradient(90deg, #c084fc, #34d399);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hound-pill-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: #0b0914;
+  flex-shrink: 0;
 }
 
 .nav-links {
@@ -293,6 +334,13 @@ textarea::placeholder {
   gap: 16px;
 }
 
+.quest-hero-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(260px, 0.92fr);
+  gap: 20px;
+  align-items: center;
+}
+
 .quest-title-accent {
   font-style: normal;
   background: linear-gradient(90deg, #e9d5ff, #c084fc);
@@ -302,33 +350,122 @@ textarea::placeholder {
 }
 
 .chase-hud {
-  background: rgba(11, 9, 20, 0.65);
-  border: 1px solid rgba(196, 181, 253, 0.2);
+  background: rgba(11, 9, 20, 0.72);
+  border: 1px solid rgba(196, 181, 253, 0.22);
   border-radius: 14px;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.chase-track {
+.chase-lane {
   position: relative;
-  width: 100%;
-  height: 12px;
+  height: 46px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  overflow: visible;
+}
+
+.chase-rail {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 50%;
+  height: 10px;
+  transform: translateY(-50%);
   border-radius: 999px;
   background: #231e3d;
   overflow: hidden;
+  border: 1px solid rgba(196, 181, 253, 0.14);
 }
 
-.chase-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #7c5cff, #c084fc, #34d399);
-  transition: width 0.35s ease;
+.chase-pursuit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.45), rgba(168, 85, 247, 0.6));
+  transition: width 0.38s ease;
 }
 
-.chase-fill.is-danger {
+.chase-lead-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, #7c5cff, #34d399);
+  transition: left 0.38s ease, width 0.38s ease;
+}
+
+.chase-lead-fill.is-danger {
   background: linear-gradient(90deg, #ef4444, #f59e0b);
+}
+
+.chase-hound-token {
+  position: absolute;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #c084fc;
+  background: #0b0914;
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.55);
+  overflow: hidden;
+  z-index: 3;
+  transition: left 0.38s ease;
+}
+
+.chase-hound-token.is-danger {
+  border-color: #f87171;
+  box-shadow: 0 0 22px rgba(248, 113, 113, 0.72);
+  animation: houndPulse 1.5s ease-in-out infinite;
+}
+
+.chase-hound-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.chase-exit-token {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #10b981, #7c5cff);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.55);
+  z-index: 2;
+}
+
+.chase-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+@keyframes houndPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 14px rgba(248, 113, 113, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(248, 113, 113, 0.9);
+  }
 }
 
 /* Surfaces & Cards */
@@ -869,15 +1006,18 @@ textarea::placeholder {
   z-index: 70;
   background: rgba(6, 4, 15, 0.78);
   backdrop-filter: blur(8px);
-  display: grid;
-  place-items: center;
-  padding: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 20px;
 }
 
 .reward-card {
   position: relative;
   overflow: hidden;
-  width: min(480px, 100%);
+  width: min(510px, 100%);
+  margin: auto;
   background:
     radial-gradient(60% 70% at 50% 0%, rgba(192, 132, 252, 0.25), transparent 70%),
     #181330;
@@ -900,11 +1040,16 @@ textarea::placeholder {
   border-radius: 50%;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   background: linear-gradient(135deg, #7c4dff, #34d399);
   color: #ffffff;
   font-size: 1.9rem;
   font-weight: 900;
   box-shadow: 0 0 28px rgba(124, 77, 255, 0.65);
+}
+
+.reward-burst svg {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.42));
 }
 
 .reward-burst::after {
@@ -968,7 +1113,8 @@ textarea::placeholder {
 @media (prefers-reduced-motion: reduce) {
   .reward-card,
   .reward-burst::after,
-  .confetti-piece {
+  .confetti-piece,
+  .chase-hound-token.is-danger {
     animation: none;
   }
 }
@@ -983,7 +1129,9 @@ textarea::placeholder {
 @media (max-width: 880px) {
   .workspace-grid,
   .missions-grid,
-  .two-col {
+  .two-col,
+  .quest-hero-split,
+  .week-hero-split {
     grid-template-columns: minmax(0, 1fr);
   }
   .workspace-grid > *,
@@ -1072,7 +1220,7 @@ textarea::placeholder {
 /* Week Story Artwork & Regeneration / Escape Modal Styles */
 .week-art-wrap {
   position: relative;
-  height: 152px;
+  height: 176px;
   margin: -20px -20px 4px;
   border-radius: var(--radius) var(--radius) 0 0;
   overflow: hidden;
@@ -1084,7 +1232,13 @@ textarea::placeholder {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 50%;
   display: block;
+  transition: transform 0.3s ease;
+}
+
+.card:hover:not(.is-locked) .week-art-img {
+  transform: scale(1.03);
 }
 
 .card.is-locked .week-art-img {
@@ -1096,9 +1250,9 @@ textarea::placeholder {
   inset: 0;
   background: linear-gradient(
     to bottom,
-    rgba(11, 9, 20, 0.25) 0%,
-    rgba(22, 19, 38, 0.45) 55%,
-    rgba(22, 19, 38, 0.96) 100%
+    rgba(11, 9, 20, 0.22) 0%,
+    rgba(22, 19, 38, 0.28) 55%,
+    rgba(22, 19, 38, 0.94) 100%
   );
   pointer-events: none;
 }
@@ -1115,6 +1269,15 @@ textarea::placeholder {
   flex-wrap: wrap;
 }
 
+.week-art-badges .badge {
+  backdrop-filter: blur(8px);
+  background-color: rgba(16, 13, 31, 0.78);
+}
+
+.week-art-badges .badge-green {
+  background: linear-gradient(90deg, rgba(124, 77, 255, 0.92), rgba(154, 107, 255, 0.92));
+}
+
 .week-hero-split {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
@@ -1126,16 +1289,17 @@ textarea::placeholder {
   position: relative;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(196, 181, 253, 0.28);
+  border: 1px solid rgba(196, 181, 253, 0.3);
   background: #0d0a1a;
   aspect-ratio: 16 / 9;
-  box-shadow: 0 12px 30px rgba(4, 3, 12, 0.5);
+  box-shadow: 0 12px 30px rgba(4, 3, 12, 0.55);
 }
 
 .week-hero-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 45%;
   display: block;
 }
 
@@ -1203,7 +1367,7 @@ textarea::placeholder {
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 0.88rem;
   color: #f7f5ff;
 }
@@ -1211,6 +1375,32 @@ textarea::placeholder {
 .solution-box strong {
   color: var(--warn-text);
   font-size: 0.84rem;
+}
+
+.solution-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.55;
+}
+
+.solution-line {
+  word-break: break-word;
+}
+
+.solution-line-label {
+  font-weight: 750;
+  color: #e9d5ff;
+}
+
+.inline-code-pill {
+  font-family: var(--font-mono), Consolas, monospace;
+  font-size: 0.84em;
+  background: rgba(124, 92, 255, 0.18);
+  border: 1px solid rgba(196, 181, 253, 0.3);
+  color: #6ee7b7;
+  padding: 1px 6px;
+  border-radius: 6px;
 }
 
 .caught-modal-card {
@@ -1254,10 +1444,4 @@ textarea::placeholder {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-@media (max-width: 880px) {
-  .week-hero-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

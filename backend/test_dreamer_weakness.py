@@ -249,6 +249,13 @@ def _solve_bug_hunt(
             [5, 10, 6, 7],
             10,
         ),
+        "binary_search": (
+            3,
+            "Boundary / Termination",
+            "Line 3 uses strict left < right, so when left == right on a 1-element remaining interval, the loop exits and skips checking that element.",
+            [5],
+            5,
+        ),
     }
     line, tool, reason, brk_arr, brk_tgt = solution_map[algo]
 
@@ -341,17 +348,8 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     _assert(st_lock_m2 == 403, f"Locked Week 6 M2 session/start must return 403, got {st_lock_m2}")
 
     # ------------------------------------------------------------------
-    # Flow A: Pass Week 6 with 2 mistakes -> Tier 1 adds Mission 4 Alex drill
+    # Flow A: Pass Week 6 with 1-door mistake (M2) -> Tier 1 adds Mission 4 Alex drill
     # ------------------------------------------------------------------
-    st_w1, w1_bad = _http_request(
-        base_url,
-        "POST",
-        "/weeks/week_6/warmup",
-        payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"},
-    )
-    _assert(st_w1 == 200 and not w1_bad["passed"], "Wrong Week 6 warmup must fail")
-    _assert(w1_bad["monster_distance"] < 65, "Wrong warmup must shrink Glitch Hound lead")
-
     st_w2, w1_ok = _http_request(
         base_url,
         "POST",
@@ -360,8 +358,8 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     )
     _assert(st_w2 == 200 and w1_ok["passed"], "Correct Week 6 warmup must pass")
     _assert(
-        w1_ok["monster_distance"] > w1_bad["monster_distance"],
-        "Passing warmup must push Glitch Hound lead forward",
+        w1_ok["monster_distance"] > 65,
+        "Passing warmup cleanly must push Glitch Hound lead forward",
     )
 
     # Week 6 M2: make 1 wrong pin mistake, then pass cleanly
@@ -475,12 +473,6 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     )
     w6_logs = {(w["mission_key"], w["weakness_code"]): w for w in dream_w6["weakness_logs"]}
     _assert(
-        ("m1", "warmup_rule_error") in w6_logs
-        and w6_logs[("m1", "warmup_rule_error")]["count"] == 1
-        and w6_logs[("m1", "warmup_rule_error")]["passed_mission"] is True,
-        "Warmup mistake count must persist after passing M1",
-    )
-    _assert(
         ("m2", "wrong_line_pin") in w6_logs
         and w6_logs[("m2", "wrong_line_pin")]["count"] == 1
         and w6_logs[("m2", "wrong_line_pin")]["passed_mission"] is True,
@@ -499,7 +491,7 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     _assert(wks_after_w6_dream["recommended_week_id"] == "week_6", "Recommended week must stay week_6 for drill")
 
     _, prog_mid = _http_request(base_url, "GET", "/learner/student_a/progress")
-    _assert(len(prog_mid["weakness_logs"]) >= 2, "Progress endpoint must expose weakness_logs")
+    _assert(len(prog_mid["weakness_logs"]) >= 1, "Progress endpoint must expose weakness_logs")
 
     # Complete Mission 4 (m4_drill) cleanly
     drill_cid = wk6["missions"][3]["chapter_id"]
@@ -533,8 +525,8 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     )
     w6_logs_after = {(w["mission_key"], w["weakness_code"]): w for w in dream_w6_clean["weakness_logs"]}
     _assert(
-        w6_logs_after[("m1", "warmup_rule_error")]["count"] == 1
-        and w6_logs_after[("m1", "warmup_rule_error")]["cycle_count"] == 0,
+        w6_logs_after[("m2", "wrong_line_pin")]["count"] == 1
+        and w6_logs_after[("m2", "wrong_line_pin")]["cycle_count"] == 0,
         "Lifetime count must stay 1 while cycle_count resets after drill completion",
     )
 
@@ -738,12 +730,6 @@ def test_new_cosmic_and_mistake_features(base_url: str) -> None:
         _assert(bool(w.get("story_image_alt")), f"Week {w['week_id']} missing story_image_alt")
 
     # 2. Flow A M4 soft-lock check: wrong pin inside M4 still lets hold_firm unlock Week 7
-    _http_request(
-        base_url,
-        "POST",
-        "/weeks/week_6/warmup",
-        payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"},
-    )
     st_m1p, _ = _http_request(
         base_url,
         "POST",
@@ -1038,11 +1024,11 @@ def test_new_cosmic_and_mistake_features(base_url: str) -> None:
     _assert(all(not m["auto_solved"] for m in wk6_regen["missions"]), "Regenerated missions must clear auto_solved flags")
     _assert(1 <= len(wk6_regen["summary"].split()) <= 3, f"Regenerated summary must stay <= 3 words, got {wk6_regen['summary']!r}")
 
-    # 4. Flow C: > 2 missions with >= 1 mistake each -> regenerate_week
+    # 4. Flow C: >= 2 doors with >= 1 mistake each (even after passing) -> regenerate_week
     _http_request(base_url, "POST", "/learner/student_a/reset")
     _http_request(base_url, "POST", "/weeks/week_6/warmup", payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"})
-    st_c1, _ = _http_request(base_url, "POST", "/weeks/week_6/warmup", payload={"learner_id": "student_a", "selected_condition_id": "cond_right_smallest"})
-    _assert(st_c1 == 200, "Flow C warmup pass failed")
+    st_c1, w_c1_ok = _http_request(base_url, "POST", "/weeks/week_6/warmup", payload={"learner_id": "student_a", "selected_condition_id": "cond_right_smallest"})
+    _assert(st_c1 == 200 and w_c1_ok["passed"], "Flow C warmup pass failed")
 
     _, start_c2 = _http_request(
         base_url,
@@ -1054,26 +1040,40 @@ def test_new_cosmic_and_mistake_features(base_url: str) -> None:
     _http_request(base_url, "POST", "/session/pin", payload={"session_id": sid_c2, "line_number": 1, "concept_tool": "Wrong Formula", "reason": "One M2 mistake.", "demo_mode": True})
     _http_request(base_url, "POST", "/session/pin", payload={"session_id": sid_c2, "line_number": 9, "concept_tool": "Boundary / Termination", "reason": "Line 9 compares arr[right] < arr[i] instead of arr[smallest].", "demo_mode": True})
     _http_request(base_url, "POST", "/session/verify", payload={"session_id": sid_c2, "array": [18, 5, 8, 10, 9], "demo_mode": True})
-    _http_request(base_url, "POST", "/session/pushback", payload={"session_id": sid_c2, "action": "hold_firm", "student_response": "Must compare arr[right] < arr[smallest] so parent <= both children.", "demo_mode": True})
+    st_c2_hold, push_c2 = _http_request(base_url, "POST", "/session/pushback", payload={"session_id": sid_c2, "action": "hold_firm", "student_response": "Must compare arr[right] < arr[smallest] so parent <= both children.", "demo_mode": True})
+    _assert(st_c2_hold == 200 and push_c2["room_unlocked"], "Flow C M2 hold_firm pass failed")
 
-    _http_request(
-        base_url,
-        "POST",
-        "/mission/teach",
-        payload={"learner_id": "student_a", "chapter_id": "chapter_week6_min_heap", "week_id": "week_6", "selected_option_id": "opt_wrong_rule", "student_explanation": "Single M3 wrong guess here.", "demo_mode": True},
-    )
     st_c3, teach_c3 = _http_request(
         base_url,
         "POST",
         "/mission/teach",
         payload={"learner_id": "student_a", "chapter_id": "chapter_week6_min_heap", "week_id": "week_6", "selected_option_id": "opt_pick_smallest", "student_explanation": "Both children can be smaller than the parent, so comparing arr[right] < arr[smallest] preserves the min-heap invariant.", "demo_mode": True},
     )
-    _assert(st_c3 == 200 and teach_c3["passed"], "Flow C M3 pass failed")
+    _assert(st_c3 == 200 and teach_c3["passed"], "Flow C M3 clean pass failed")
 
     _, dream_c = _http_request(base_url, "POST", "/session/dream", payload={"session_id": sid_c2, "demo_mode": True})
     _assert(
-        dream_c["adaptation"]["action"] == "regenerate_week" and dream_c["adaptation"]["pending_regeneration"] is True,
-        f"Expected >2 missions with mistakes to trigger regenerate_week, got {dream_c['adaptation']}",
+        dream_c["adaptation"]["action"] == "regenerate_week"
+        and dream_c["adaptation"]["pending_regeneration"] is True
+        and "2 doors" in dream_c["adaptation"]["reason"],
+        f"Expected >=2 doors with mistakes to trigger regenerate_week, got {dream_c['adaptation']}",
+    )
+    _, wks_c_pre = _http_request(base_url, "GET", "/weeks/student_a")
+    wk7_c_pre = next(w for w in wks_c_pre["weeks"] if w["week_id"] == "week_7")
+    _assert(wk7_c_pre["locked"] is True, "Week 7 must stay locked when Week 6 requires repeating")
+
+    st_c_reg, reg_c_resp = _http_request(
+        base_url,
+        "POST",
+        "/weeks/week_6/regenerate",
+        payload={"learner_id": "student_a"},
+    )
+    _assert(st_c_reg == 200, f"Flow C Week 6 regenerate failed: {st_c_reg} {reg_c_resp}")
+    _, wks_c_post = _http_request(base_url, "GET", "/weeks/student_a")
+    wk6_c_post = next(w for w in wks_c_post["weeks"] if w["week_id"] == "week_6")
+    _assert(
+        wk6_c_post["adaptation_mode"] == "regenerate_week" and wk6_c_post["completed_count"] == 0,
+        f"Flow C regenerated week_6 must reset progress cleanly, got {wk6_c_post}",
     )
 
     # 5. Flow D: Dedicated 0m Monster Capture & Weakness-Targeted Escape Exercise
@@ -1128,11 +1128,306 @@ def test_new_cosmic_and_mistake_features(base_url: str) -> None:
     _assert(rst_clean == 200, "Cleanup reset failed")
 
 
+def _http_multipart(
+    base_url: str,
+    path: str,
+    fields: dict[str, str],
+    file_field: tuple[str, str, str, bytes],
+) -> tuple[int, Any]:
+    boundary = "----PeerQuestBoundary7d9e1a"
+    chunks: list[bytes] = []
+    for key, val in fields.items():
+        chunks.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{key}"\r\n\r\n'
+                f"{val}\r\n"
+            ).encode("utf-8")
+        )
+    fname_key, fname, ctype, fbytes = file_field
+    chunks.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{fname_key}"; filename="{fname}"\r\n'
+            f"Content-Type: {ctype}\r\n\r\n"
+        ).encode("utf-8")
+        + fbytes
+        + b"\r\n"
+    )
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(chunks)
+    req = urllib.request.Request(
+        f"{base_url}{path}",
+        data=body,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8")
+        try:
+            return err.code, json.loads(raw)
+        except json.JSONDecodeError:
+            return err.code, raw
+
+
+def _solve_custom_or_core_week(
+    base_url: str,
+    week: dict[str, Any],
+    *,
+    generated_record: Optional[dict[str, Any]] = None,
+) -> None:
+    """Solve M1 -> M2 -> M3 -> Dreamer cleanly for any core or added week."""
+    wk_id = week["week_id"]
+    if generated_record and generated_record.get("custom_warmup"):
+        cond_id = generated_record["custom_warmup"]["correct_option_id"]
+    else:
+        algo = week["algorithm"]
+        cond_map = {
+            "min_heap_sift_down": "cond_right_smallest",
+            "bst_locate": "cond_ge",
+            "hash_linear_probing": "cond_eq_neg1",
+            "binary_search": "cond_le",
+            "insertion_sort": "cond_ge0",
+            "binary_search_first_occurrence": "cond_left",
+        }
+        cond_id = cond_map.get(algo, "cond_le")
+
+    st_w, w_resp = _http_request(
+        base_url,
+        "POST",
+        f"/weeks/{wk_id}/warmup",
+        payload={"learner_id": "student_a", "selected_condition_id": cond_id},
+    )
+    _assert(st_w == 200 and w_resp["passed"], f"Warmup pass failed for {wk_id}: {w_resp}")
+
+    sid, _ = _solve_bug_hunt(
+        base_url,
+        learner_id="student_a",
+        chapter_id=week["chapter_id"],
+        week_id=wk_id,
+        mission_key="m2",
+    )
+    if generated_record and generated_record.get("custom_teach"):
+        t_opt = generated_record["custom_teach"]["correct_option_id"]
+        t_expl = generated_record["custom_teach"]["sample_explanation"]
+    else:
+        t_opt = week["demo_teach_option_id"]
+        t_expl = week["demo_teach_sample"]
+
+    st_t, t_resp = _http_request(
+        base_url,
+        "POST",
+        "/mission/teach",
+        payload={
+            "learner_id": "student_a",
+            "chapter_id": week["chapter_id"],
+            "week_id": wk_id,
+            "selected_option_id": t_opt,
+            "student_explanation": t_expl,
+            "demo_mode": True,
+        },
+    )
+    _assert(st_t == 200 and t_resp["passed"], f"Teach pass failed for {wk_id}: {t_resp}")
+
+    st_d, d_resp = _http_request(
+        base_url,
+        "POST",
+        "/session/dream",
+        payload={"session_id": sid, "demo_mode": True},
+    )
+    _assert(st_d == 200, f"Dreamer failed for {wk_id}: {d_resp}")
+
+
+def test_added_weeks_artwork_and_clarity(base_url: str) -> None:
+    """Verify logo/monster assets, added-week unlock/lock & sorting, non-repeating art, and plain-English text."""
+    public_dir = REPO_ROOT / "frontend" / "public"
+    required_assets = [
+        "peerquest-mark.png",
+        "story/hound-avatar.png",
+        "story/hero-vault-chase.png",
+        "story/hound-caught.png",
+        "story/week-6-heap-spire.png",
+        "story/week-7-tree-sanctum.png",
+        "story/week-8-hash-tunnel.png",
+        "story/wing-01-recursion-prism.png",
+        "story/wing-02-sanctum-spire.png",
+        "story/wing-03-vault-tunnel.png",
+        "story/wing-04-archive-citadel.png",
+        "story/wing-05-prism-labyrinth.png",
+    ]
+    for rel in required_assets:
+        p = public_dir / rel
+        _assert(p.exists() and p.stat().st_size > 1000, f"Missing or empty asset: {p}")
+
+    generated_files_to_clean: list[Path] = []
+    try:
+        # 1. Unlock/lock rules & sorting & unique non-repeating artwork across 9 weeks
+        _http_request(base_url, "POST", "/learner/student_a/reset")
+
+        def upload_week(week_label: str, theme: str, text: str) -> dict[str, Any]:
+            st_u, rec = _http_multipart(
+                base_url,
+                "/chapters/generate",
+                {"learner_id": "student_a", "week_label": week_label, "theme": theme, "demo_mode": "true"},
+                ("slides_file", f"{week_label.replace(' ', '_').lower()}.txt", "text/plain", text.encode("utf-8")),
+            )
+            _assert(st_u == 200, f"Upload {week_label} failed: {st_u} {rec}")
+            img = rec.get("story_image") or ""
+            if "wing-gen-" in img:
+                generated_files_to_clean.append(public_dir / img.lstrip("/"))
+            return rec
+
+        # Before accessible Week 6 -> Week 5 must be unlocked & sorted before Week 6
+        rec_w5 = upload_week("Week 5", "Graph Traversal", "Breadth-first search and shortest paths in graphs.\n")
+        _, wks_1 = _http_request(base_url, "GET", "/weeks/student_a")
+        _assert(
+            [w["week_number"] for w in wks_1["weeks"]] == [5, 6, 7, 8],
+            f"Expected chronological [5, 6, 7, 8], got {[w['week_number'] for w in wks_1['weeks']]}",
+        )
+        w5 = next(w for w in wks_1["weeks"] if w["week_number"] == 5)
+        _assert(w5["locked"] is False, "Week 5 added before accessible Week 6 must be unlocked")
+        _assert(1 <= len(w5["summary"].split()) <= 3, f"Week 5 summary >3 words: {w5['summary']!r}")
+        for forbidden in ("bonus", "side quest", "practice", "uploaded"):
+            blob = f"{w5['vault_wing']} {w5['story_quest']} {w5['summary']} {w5['title']}".lower()
+            _assert(forbidden not in blob, f"Added week leaked non-native word '{forbidden}': {blob}")
+
+        # After accessible Week 6 & locked Weeks 7-8 -> Week 9 and Week 10 must be locked
+        upload_week("Week 9", "Dynamic Programming", "Memoization and optimal substructure in dynamic programming.\n")
+        upload_week("Week 10", "Greedy Scheduling", "Interval scheduling greedy choice property and proof.\n")
+        _, wks_2 = _http_request(base_url, "GET", "/weeks/student_a")
+        _assert(
+            [w["week_number"] for w in wks_2["weeks"]] == [5, 6, 7, 8, 9, 10],
+            f"Expected [5, 6, 7, 8, 9, 10], got {[w['week_number'] for w in wks_2['weeks']]}",
+        )
+        w9 = next(w for w in wks_2["weeks"] if w["week_number"] == 9)
+        w10 = next(w for w in wks_2["weeks"] if w["week_number"] == 10)
+        _assert(w9["locked"] is True and w10["locked"] is True, "Weeks 9 and 10 must be locked")
+
+        st_lk_w, _ = _http_request(
+            base_url,
+            "POST",
+            f"/weeks/{w9['week_id']}/warmup",
+            payload={"learner_id": "student_a", "selected_condition_id": "opt_1"},
+        )
+        _assert(st_lk_w == 403, f"Locked Week 9 warmup must return 403, got {st_lk_w}")
+        st_lk_s, _ = _http_request(
+            base_url,
+            "POST",
+            "/session/start",
+            payload={
+                "learner_id": "student_a",
+                "chapter_id": w9["chapter_id"],
+                "week_id": w9["week_id"],
+                "mission_key": "m2",
+            },
+        )
+        _assert(st_lk_s == 403, f"Locked Week 9 session/start must return 403, got {st_lk_s}")
+
+        # Before accessible Week 5 -> Week 4 must be unlocked & first
+        upload_week("Week 4", "Asymptotic Bounds", "Big-O upper bounds and recurrence runtime analysis.\n")
+        # Upload Weeks 11 & 12 to exhaust the 5 curated pool images and verify procedural PNG generation
+        upload_week("Week 11", "Network Flow", "Max-flow min-cut theorem and augmenting paths.\n")
+        upload_week("Week 12", "String Matching", "Prefix function and linear string pattern matching.\n")
+
+        _, wks_3 = _http_request(base_url, "GET", "/weeks/student_a")
+        _assert(
+            [w["week_number"] for w in wks_3["weeks"]] == [4, 5, 6, 7, 8, 9, 10, 11, 12],
+            f"Expected [4..12], got {[w['week_number'] for w in wks_3['weeks']]}",
+        )
+        w4 = next(w for w in wks_3["weeks"] if w["week_number"] == 4)
+        _assert(w4["locked"] is False, "Week 4 added before accessible Week 5 must be unlocked")
+        imgs = [w["story_image"] for w in wks_3["weeks"]]
+        _assert(len(set(imgs)) == len(imgs), f"Duplicate story images found across 9 weeks: {imgs}")
+        for img_url in imgs:
+            disk_file = public_dir / img_url.lstrip("/")
+            _assert(disk_file.exists(), f"Missing image file on disk: {disk_file}")
+            _assert(disk_file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {disk_file}")
+        _assert(len(generated_files_to_clean) >= 1, "Expected procedural wing-gen-*.png generation on 6th+ upload")
+
+        # 2. Sequential progression across Week 5 -> Week 6 -> Week 7 -> Week 8 -> Week 9
+        _http_request(base_url, "POST", "/learner/student_a/reset")
+        rec_w5_b = upload_week("Week 5", "Graph Traversal", "Breadth-first search and shortest paths in graphs.\n")
+        rec_w9_b = upload_week("Week 9", "Dynamic Programming", "Memoization and optimal substructure in dynamic programming.\n")
+        _, wks_seq0 = _http_request(base_url, "GET", "/weeks/student_a")
+        w5_b = next(w for w in wks_seq0["weeks"] if w["week_number"] == 5)
+        w9_b = next(w for w in wks_seq0["weeks"] if w["week_number"] == 9)
+        _assert(w5_b["locked"] is False and w9_b["locked"] is True, "Initial Week 5 open, Week 9 locked")
+
+        # Clearing Week 5 must NOT unlock Week 7 (Week 6 is already open)
+        _solve_custom_or_core_week(base_url, w5_b, generated_record=rec_w5_b)
+        _, wks_seq1 = _http_request(base_url, "GET", "/weeks/student_a")
+        _assert(
+            next(w for w in wks_seq1["weeks"] if w["week_id"] == "week_7")["locked"] is True,
+            "Clearing Week 5 must NOT unlock Week 7 while Week 6 is pending",
+        )
+        _assert(wks_seq1["escaped_vault"] is False, "Clearing Week 5 must not finish vault")
+
+        for target_wk_num in (6, 7, 8):
+            _, wks_cur = _http_request(base_url, "GET", "/weeks/student_a")
+            wk_obj = next(w for w in wks_cur["weeks"] if w["week_number"] == target_wk_num)
+            _solve_custom_or_core_week(base_url, wk_obj)
+
+        _, wks_after_8 = _http_request(base_url, "GET", "/weeks/student_a")
+        w9_unlocked = next(w for w in wks_after_8["weeks"] if w["week_number"] == 9)
+        _assert(w9_unlocked["locked"] is False, "Clearing Week 8 must sequentially unlock added Week 9")
+        _assert(wks_after_8["escaped_vault"] is False, "Vault must stay active until final Week 9 is cleared")
+
+        _solve_custom_or_core_week(base_url, w9_unlocked, generated_record=rec_w9_b)
+        _, wks_final = _http_request(base_url, "GET", "/weeks/student_a")
+        _assert(wks_final["escaped_vault"] is True and wks_final["monster_distance"] == 100, "Clearing final Week 9 must escape vault to 100m")
+
+        # 3. Plain-English mistake, solution, and Dreamer regeneration wording
+        _http_request(base_url, "POST", "/learner/student_a/reset")
+        w_m1 = []
+        for _ in range(3):
+            _, r = _http_request(
+                base_url,
+                "POST",
+                "/weeks/week_6/warmup",
+                payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"},
+            )
+            w_m1.append(r)
+        fb0 = w_m1[0]["feedback"]
+        _assert("Mission 2 Patch" not in fb0 and "cond_" not in fb0, f"Warmup mistake feedback leaked raw jargon: {fb0}")
+        sol3 = w_m1[2]["solution_summary"] or ""
+        _assert("Correct rule:" in sol3 and "Why it works:" in sol3, f"3rd mistake solution summary must be structured: {sol3}")
+
+        # Trigger regeneration via mistakes across all 3 doors
+        _http_request(base_url, "POST", "/learner/student_a/reset")
+        _http_request(base_url, "POST", "/weeks/week_6/warmup", payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"})
+        _http_request(base_url, "POST", "/weeks/week_6/warmup", payload={"learner_id": "student_a", "selected_condition_id": "cond_right_smallest"})
+        _, s_pin = _http_request(base_url, "POST", "/session/start", payload={"learner_id": "student_a", "chapter_id": "chapter_week6_min_heap", "week_id": "week_6", "mission_key": "m2"})
+        sid_p = s_pin["session"]["session_id"]
+        _http_request(base_url, "POST", "/session/pin", payload={"session_id": sid_p, "line_number": 1, "concept_tool": "Wrong Formula", "reason": "Wrong guess.", "demo_mode": True})
+        _http_request(base_url, "POST", "/session/pin", payload={"session_id": sid_p, "line_number": 9, "concept_tool": "Boundary / Termination", "reason": "Line 9 compares arr[right] < arr[i] instead of arr[smallest].", "demo_mode": True})
+        _http_request(base_url, "POST", "/session/verify", payload={"session_id": sid_p, "array": [18, 5, 8, 10, 9], "demo_mode": True})
+        _http_request(base_url, "POST", "/session/pushback", payload={"session_id": sid_p, "action": "hold_firm", "student_response": "Must compare arr[right] < arr[smallest] so parent <= both children.", "demo_mode": True})
+        _http_request(base_url, "POST", "/mission/teach", payload={"learner_id": "student_a", "chapter_id": "chapter_week6_min_heap", "week_id": "week_6", "selected_option_id": "opt_wrong_rule", "student_explanation": "Short wrong answer.", "demo_mode": True})
+        _http_request(base_url, "POST", "/mission/teach", payload={"learner_id": "student_a", "chapter_id": "chapter_week6_min_heap", "week_id": "week_6", "selected_option_id": "opt_pick_smallest", "student_explanation": "Both children can be smaller than the parent, so comparing arr[right] < arr[smallest] preserves the min-heap invariant.", "demo_mode": True})
+        _, d_plain = _http_request(base_url, "POST", "/session/dream", payload={"session_id": sid_p, "demo_mode": True})
+        reason = d_plain["adaptation"]["reason"]
+        _assert("Week 6" in reason and "Tip:" in reason, f"Dreamer reason missing readable Week 6 / Tip: {reason}")
+        for raw_token in ("week_6", "mistake(s)", "Bug Line Detection", "False-Positive Pin", "Mission 2 Patch"):
+            _assert(raw_token not in reason, f"Dreamer reason leaked raw token '{raw_token}': {reason}")
+        _http_request(base_url, "POST", "/learner/student_a/reset")
+    finally:
+        for fp in generated_files_to_clean:
+            if fp.exists() and "wing-gen-" in fp.name:
+                fp.unlink()
+
+
 def main() -> None:
     test_six_new_verifier_algorithms()
     with _run_memory_server() as base_url:
         test_dreamer_weakness_flows(base_url)
         test_new_cosmic_and_mistake_features(base_url)
+        test_added_weeks_artwork_and_clarity(base_url)
     print("ALL DREAMER WEAKNESS & ADAPTATION CHECKS PASSED!")
 
 

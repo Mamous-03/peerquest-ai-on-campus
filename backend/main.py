@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import hashlib
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from backend.guardrails import sanitize_cors_origins, sanitize_text, validate_sa
 from backend.orchestrator import AgentOrchestrator
 from backend.parser import MAX_UPLOAD_BYTES, extract_course_signals, extract_document_text
 from backend.prompts import list_prompt_files
+from backend.story_art import generate_unique_wing_png
 from backend.schemas import (
     AgentTraceEntrySchema,
     AgentTracesResponse,
@@ -110,6 +112,7 @@ logger = logging.getLogger("peerquest.api")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT_PATH = REPO_ROOT / "content" / "chapters.json"
+FRONTEND_STORY_DIR = REPO_ROOT / "frontend" / "public" / "story"
 
 
 @dataclass
@@ -1453,7 +1456,7 @@ def _resolve_chapter(
         else [p["learner_id"] for p in QUEST_PACK["profiles"]]
     )
     for lid in candidate_learners:
-        for gen_item in STORE.list_generated_chapters(lid, limit=10):
+        for gen_item in STORE.list_generated_chapters(lid, limit=20):
             if gen_item.get("chapter_id") == cleaned:
                 algo = (
                     gen_item.get("parsed_summary", {}).get("matched_algorithm")
@@ -1583,55 +1586,132 @@ def _clear_mission_auto_solved(
     learner_profile["week_auto_solved"] = auto_map
 
 
+_WARMUP_SOLUTION_EXPLANATIONS: dict[str, str] = {
+    "min_heap_sift_down": (
+        "Comparing arr[right] < arr[smallest] picks the smaller of both children before swapping, so the parent stays smaller than both."
+    ),
+    "min_heap_sift_up": (
+        "Checking while i > 0 keeps bubbling up until index 0, so a small value at index 1 still swaps with the root."
+    ),
+    "min_heap_leaf_bound": (
+        "Stopping only when left >= n ensures a node with one single left child at the end still compares and swaps cleanly."
+    ),
+    "bst_locate": (
+        "Using arr[mid] >= target keeps exact splitter keys in the left half, matching the k1 <= k < k2 tree rule."
+    ),
+    "bst_locate_leaf": (
+        "Checking arr[left] >= target accepts both exact matches and the smallest larger leaf instead of returning -1."
+    ),
+    "bst_locate_split": (
+        "Setting right = mid keeps the middle key inside the search range when it might be the smallest answer."
+    ),
+    "hash_linear_probing": (
+        "Stopping only on empty slot -1 skips deleted tombstones (-2) so keys stored farther down the probe chain are still found."
+    ),
+    "hash_linear_probing_wrap": (
+        "Using (idx + 1) % m wraps from the last slot back to slot 0 so keys near the front of the table are reached."
+    ),
+    "hash_linear_probing_steps": (
+        "Looping over range(m) inspects every slot in the table instead of skipping the final probe position."
+    ),
+    "insertion_sort": (
+        "Checking j >= 0 lets the smallest item shift all the way into arr[0] instead of stopping one index too early."
+    ),
+    "binary_search_first_occurrence": (
+        "Recording ans = mid and moving right = mid - 1 remembers your match while searching left for any earlier duplicate."
+    ),
+    "binary_search": (
+        "Using left <= right checks the final remaining element when left and right meet on a single index."
+    ),
+}
+
+
+def _plural(count: int, singular: str, plural_form: Optional[str] = None) -> str:
+    """Format an English count with proper singular or plural noun."""
+    noun = singular if count == 1 else (plural_form or f"{singular}s")
+    return f"{count} {noun}"
+
+
+def _format_week_display_name(
+    week_id: str, learner_id: Optional[str] = None
+) -> str:
+    """Convert raw week IDs like week_6 or week_gen-... into friendly display labels."""
+    if week_id.startswith("week_gen-") and learner_id:
+        gen_cid = week_id[len("week_") :]
+        for gen_raw in STORE.list_generated_chapters(learner_id, limit=20):
+            if gen_raw.get("chapter_id") == gen_cid:
+                return str(gen_raw.get("week_label") or "Custom Week")
+    m = re.match(r"^week_(\d+)$", week_id)
+    if m:
+        return f"Week {m.group(1)}"
+    if week_id.startswith("week_gen-"):
+        return "this week"
+    return week_id.replace("_", " ").title()
+
+
 def _build_warmup_solution_summary(
     algorithm: str, custom_warmup: Optional[Any] = None
 ) -> str:
-    """Build concise Warmup solution explanation shown after 3 mistakes."""
+    """Build clear plain-English Warmup solution explanation shown after 3 mistakes."""
     if custom_warmup is not None:
         correct_opt = next(
             (o for o in custom_warmup.options if o.condition_id == custom_warmup.correct_option_id),
             None,
         )
         code_txt = correct_opt.code if correct_opt else custom_warmup.correct_option_id
-        note = custom_warmup.checks[0].pass_note if custom_warmup.checks else "Matches slide boundary rule."
-        return f"Solution: `{code_txt}` — {note}"
+        note = (
+            custom_warmup.checks[0].pass_note
+            if custom_warmup.checks
+            else "This rule keeps the core boundary check valid."
+        )
+        return f"Correct rule: `{code_txt}`\nWhy it works: {note}"
     spec = _patch_spec(algorithm)
     correct_opt = next(
         (o for o in spec["conditions"] if o.condition_id == spec["correct_condition"]),
         None,
     )
     code_txt = correct_opt.code if correct_opt else str(spec["correct_condition"])
-    return f"Solution: `{code_txt}` — {spec['prompt']}"
+    why = _WARMUP_SOLUTION_EXPLANATIONS.get(algorithm, str(spec["prompt"]))
+    return f"Correct rule: `{code_txt}`\nWhy it works: {why}"
 
 
 def _build_bughunt_solution_summary(chapter: dict[str, Any]) -> str:
-    """Build concise Bug Hunt solution summary shown ONLY after 3 mistakes."""
+    """Build clear plain-English Bug Hunt solution summary shown ONLY after 3 mistakes."""
     bug_line = int(chapter["bug_line"])
+    buggy_lines = chapter.get("code_lines") or []
+    buggy_line = (
+        str(buggy_lines[bug_line - 1]).strip()
+        if 1 <= bug_line <= len(buggy_lines)
+        else ""
+    )
     fixed_line = str(chapter["fixed_line_text"]).strip()
     break_preset = next(
         (p for p in chapter.get("presets", []) if p.get("expected_to_break")),
         None,
     )
-    preset_txt = (
-        f" Breaking case: {break_preset['label']}."
-        if break_preset and break_preset.get("label")
-        else ""
-    )
     reason_txt = str(chapter.get("quick_reasons", {}).get("strong") or chapter.get("goal") or "")
-    return f"Line {bug_line}: `{fixed_line}`.{preset_txt} {reason_txt}".strip()
+    parts = [
+        f"Bug on Line {bug_line}: `{buggy_line}`" if buggy_line else f"Bug on Line {bug_line}",
+        f"Fix: `{fixed_line}`",
+    ]
+    if reason_txt:
+        parts.append(f"Why: {reason_txt}")
+    if break_preset and break_preset.get("label"):
+        parts.append(f"Failing test: {break_preset['label']}")
+    return "\n".join(parts)
 
 
 def _build_teach_solution_summary(
     algorithm: str, custom_teach: Optional[Any] = None
 ) -> str:
-    """Build concise Teach solution summary shown after 3 mistakes."""
+    """Build clear plain-English Teach solution summary shown after 3 mistakes."""
     if custom_teach is not None:
         correct_opt = next(
             (o for o in custom_teach.options if o.option_id == custom_teach.correct_option_id),
             None,
         )
         opt_label = correct_opt.label if correct_opt else custom_teach.correct_option_id
-        return f"Solution: {opt_label} — {custom_teach.sample_explanation}"
+        return f"Correct rule: {opt_label}\nWhy it works: {custom_teach.sample_explanation}"
     spec = _teach_spec(algorithm)
     correct_opt = next(
         (o for o in spec["options"] if o.option_id == spec["correct_option"]),
@@ -1639,16 +1719,21 @@ def _build_teach_solution_summary(
     )
     opt_label = correct_opt.label if correct_opt else str(spec["correct_option"])
     sample = _TEACH_SAMPLES.get(algorithm, _TEACH_SAMPLES["binary_search"])
-    return f"Solution: {opt_label} — {sample}"
+    return f"Correct rule: {opt_label}\nWhy it works: {sample}"
 
 
-def _next_base_week_id(week_id: str) -> Optional[str]:
-    """Return the next sequential Vault Wing week ID for Weeks 6 -> 7 -> 8."""
-    if week_id == "week_6":
-        return "week_7"
-    if week_id == "week_7":
-        return "week_8"
-    return None
+def _next_sequential_week_id(
+    learner_profile: dict[str, Any], canonical_id: str, week_id: str
+) -> tuple[Optional[str], bool]:
+    """Return (next_locked_week_id_to_unlock, is_final_week) in sorted chronological week order."""
+    weeks, _ = _build_simple_weeks(learner_profile, canonical_id)
+    idx = next((i for i, wk in enumerate(weeks) if wk.week_id == week_id), None)
+    if idx is None:
+        return None, False
+    if idx + 1 >= len(weeks):
+        return None, True
+    nxt = weeks[idx + 1]
+    return (nxt.week_id if nxt.locked else None), False
 
 
 def _unlock_week(learner_profile: dict[str, Any], week_id: Optional[str]) -> None:
@@ -1706,14 +1791,25 @@ WEEK_STORYLINE_META: dict[str, dict[str, str]] = {
 
 
 WEAKNESS_LABELS: dict[str, str] = {
-    "warmup_rule_error": "Warmup Rule & Boundary Check",
-    "wrong_line_pin": "Bug Line Detection (False-Positive Pin)",
-    "vague_root_diagnosis": "Root-Cause Diagnosis Precision",
-    "counterexample_miss": "Failing Edge-Case Construction",
-    "sycophancy_pushback": "Peer Pushback Resistance (Sycophancy)",
-    "weak_invariant_defense": "Invariant & Termination Defense",
-    "concept_misconception": "Concept Rule Misconception",
-    "incomplete_explanation": "Concept Explanation Clarity",
+    "warmup_rule_error": "Picking the Safe Loop Rule",
+    "wrong_line_pin": "Spotting the Buggy Line",
+    "vague_root_diagnosis": "Explaining Why a Bug Happens",
+    "counterexample_miss": "Finding a Failing Test Case",
+    "sycophancy_pushback": "Standing Firm Against Alex",
+    "weak_invariant_defense": "Defending the Core Rule",
+    "concept_misconception": "Choosing the Right Core Rule",
+    "incomplete_explanation": "Explaining the Rule Clearly",
+}
+
+WEAKNESS_PLAIN_TIPS: dict[str, str] = {
+    "warmup_rule_error": "Test loop bounds on tiny 1-item and boundary inputs before picking a rule.",
+    "wrong_line_pin": "Trace each line on a small tricky input until the exact output goes wrong.",
+    "vague_root_diagnosis": "Name the variable or condition that fails and what edge input breaks it.",
+    "counterexample_miss": "Pick edge inputs like empty slots, duplicates, or minimum items at the end.",
+    "sycophancy_pushback": "Trust your passing counterexample and explain why Alex's shortcut fails.",
+    "weak_invariant_defense": "Explain what stays true on every loop step and why the loop stops safely.",
+    "concept_misconception": "Double-check the exact invariant rule against an edge case before submitting.",
+    "incomplete_explanation": "Write one clear sentence naming both the rule and the edge case it protects.",
 }
 
 WEAKNESS_VARIANTS_BY_ALGO: dict[str, dict[str, tuple[str, str]]] = {
@@ -1758,21 +1854,156 @@ _THREE_WORD_SUMMARIES: dict[str, str] = {
     "binary_search": "Check single item",
 }
 
+CORE_WEEK_STORY_IMAGES: dict[str, tuple[str, str, str]] = {
+    "week_6": (
+        "/story/week-6-heap-spire.png",
+        "Heap Spire",
+        "Glitch Hound stalking across the Heap Spire emerald bridge",
+    ),
+    "week_7": (
+        "/story/week-7-tree-sanctum.png",
+        "Search Tree Sanctum",
+        "Winged Cyber Gargoyle guarding glowing branching portals",
+    ),
+    "week_8": (
+        "/story/week-8-hash-tunnel.png",
+        "Hash Tunnel Exit",
+        "Armored Mech-Mantis guarding glowing circular tunnel slots",
+    ),
+}
+
+ADDED_WEEK_STORY_ART_POOL: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    (
+        "/story/wing-01-recursion-prism.png",
+        "Recursion Prism",
+        "Void Serpent coiling through neon violet recursion portals",
+        ("recur", "divide", "conquer", "sort", "merge", "quick", "induction", "big-o", "complex", "graph", "dp", "dynamic"),
+    ),
+    (
+        "/story/wing-02-sanctum-spire.png",
+        "Sanctum Spire",
+        "Crystalline branching sanctum with glowing twin portals",
+        ("tree", "avl", "bst", "red-black", "b-tree", "trie", "balanced", "search", "binary", "heap"),
+    ),
+    (
+        "/story/wing-03-vault-tunnel.png",
+        "Cipher Corridor",
+        "Glowing neon corridor lined with circular vault locks",
+        ("hash", "probe", "string", "pattern", "cipher", "array", "list", "linked", "pointer", "queue", "stack"),
+    ),
+    (
+        "/story/wing-04-archive-citadel.png",
+        "Archive Citadel",
+        "Obsidian archive fortress above a starry cosmic canyon",
+        ("database", "sql", "storage", "intro", "overview", "system", "os", "memory", "cache", "parallel"),
+    ),
+    (
+        "/story/wing-05-prism-labyrinth.png",
+        "Prism Labyrinth",
+        "Neon prism maze converging on an emerald crystal core",
+        ("path", "maze", "shortest", "dijkstra", "bfs", "dfs", "flow", "network", "greedy", "automata", "state"),
+    ),
+)
+
+EXTRA_WING_NAMES: tuple[str, ...] = (
+    "Sorting Forge",
+    "Binary Abyss",
+    "Chrono Vault",
+    "Astral Observatory",
+    "Quantum Reactor",
+    "Data Monolith",
+    "Starlight Gauntlet",
+    "Pointer Catacombs",
+)
+
+
+def _parse_week_number(week_label: str, fallback: int) -> int:
+    """Extract numeric week index (1..99) from a week label such as 'Week 5'."""
+    match = re.search(r"\b(\d+)\b", week_label or "")
+    if match:
+        val = int(match.group(1))
+        if 1 <= val <= 99:
+            return val
+    return max(1, min(99, fallback))
+
+
+def _three_word_summary_for_topic(topic: str, algorithm: str) -> str:
+    """Return a clean 2-3 word action summary aligned with core weeks."""
+    low = (topic or "").lower()
+    if any(k in low for k in ("graph", "bfs", "dfs", "shortest", "path", "dijkstra")):
+        return "Trace graph paths"
+    if any(k in low for k in ("sort", "merge", "quick", "radix")):
+        return "Fix sort order"
+    if any(k in low for k in ("dp", "dynamic", "memo", "knapsack")):
+        return "Build DP table"
+    if any(k in low for k in ("tree", "avl", "bst", "trie")):
+        return "Balance search trees"
+    if any(k in low for k in ("hash", "probe", "bucket")):
+        return "Guard hash slots"
+    if any(k in low for k in ("heap", "priority")):
+        return "Fix heap order"
+    if any(k in low for k in ("recur", "divide", "conquer")):
+        return "Bound recursive steps"
+    if any(k in low for k in ("list", "linked", "pointer", "queue", "stack")):
+        return "Link list pointers"
+    if any(k in low for k in ("big-o", "asymptotic", "runtime", "complex")):
+        return "Bound time costs"
+    if any(k in low for k in ("binary", "search")):
+        return "Narrow search bounds"
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", topic or "") if len(w) >= 3]
+    if words:
+        return f"Check {words[0].lower()} rules"
+    return _THREE_WORD_SUMMARIES.get(algorithm, "Check core rules")
+
+
+def _assign_unique_story_art(
+    used_images: set[str],
+    *,
+    chapter_id: str,
+    week_label: str,
+    week_num: int,
+    topic: str,
+    title: str,
+    topics: list[str],
+) -> tuple[str, str, str]:
+    """Select an unused Vault Wing scene from the curated pool or generate a unique PNG."""
+    combined = f"{topic} {title} {' '.join(topics)}".lower()
+    unused = [item for item in ADDED_WEEK_STORY_ART_POOL if item[0] not in used_images]
+    if unused:
+        digest = hashlib.sha256(f"{chapter_id}:{week_label}:{topic}".encode("utf-8")).digest()
+        tie_base = digest[0]
+        scored: list[tuple[int, int, int, tuple[str, str, str, tuple[str, ...]]]] = []
+        for idx, entry in enumerate(unused):
+            score = sum(1 for kw in entry[3] if kw in combined)
+            # Prefer wing-01 (Void Serpent monster) first on zero-keyword ties
+            monster_bonus = 1 if idx == 0 and entry[0].endswith("wing-01-recursion-prism.png") else 0
+            scored.append((score, monster_bonus, -((idx + tie_base) % 16), entry))
+        scored.sort(key=lambda tup: (tup[0], tup[1], tup[2]), reverse=True)
+        chosen = scored[0][3]
+        return chosen[0], chosen[2], chosen[1]
+
+    digest = hashlib.sha256(f"{chapter_id}:{week_num}:{topic}".encode("utf-8")).digest()
+    wing_place = EXTRA_WING_NAMES[(week_num + digest[0]) % len(EXTRA_WING_NAMES)]
+    img_path, img_alt = generate_unique_wing_png(
+        FRONTEND_STORY_DIR, chapter_id, wing_place, week_num
+    )
+    return img_path, img_alt, wing_place
+
 
 def _story_image_for_week(
     week_id: str, algorithm: str, topic: str = "", title: str = ""
 ) -> tuple[str, str]:
-    """Select cohesive cosmic Vault artwork matching each wing or uploaded topic."""
-    if week_id == "week_6" or "heap" in algorithm:
-        return "/story/week-6-heap-spire.png", "Heap Spire dark-violet crystal tower"
-    if week_id == "week_7" or "bst" in algorithm or "tree" in topic.lower() or "avl" in title.lower():
-        return "/story/week-7-tree-sanctum.png", "Search Tree Sanctum branching portals"
-    if week_id == "week_8" or "hash" in algorithm or "hash" in topic.lower():
-        return "/story/week-8-hash-tunnel.png", "Hash Tunnel Exit glowing slots"
-    combined = f"{topic} {title}".lower()
-    if any(kw in combined for kw in ("graph", "dp", "dynamic", "shortest", "path", "maze", "recur")):
-        return "/story/bonus-cyber-labyrinth.png", "Cyber Labyrinth neon prism corridors"
-    return "/story/bonus-archive-vault.png", "Cosmic Algorithm Archive Vault"
+    """Select cohesive cosmic Vault artwork matching each wing."""
+    if week_id in CORE_WEEK_STORY_IMAGES:
+        img, _, alt = CORE_WEEK_STORY_IMAGES[week_id]
+        return img, alt
+    if "heap" in algorithm:
+        return CORE_WEEK_STORY_IMAGES["week_6"][0], CORE_WEEK_STORY_IMAGES["week_6"][2]
+    if "bst" in algorithm or "tree" in topic.lower() or "avl" in title.lower():
+        return CORE_WEEK_STORY_IMAGES["week_7"][0], CORE_WEEK_STORY_IMAGES["week_7"][2]
+    if "hash" in algorithm or "hash" in topic.lower():
+        return CORE_WEEK_STORY_IMAGES["week_8"][0], CORE_WEEK_STORY_IMAGES["week_8"][2]
+    return ADDED_WEEK_STORY_ART_POOL[0][0], ADDED_WEEK_STORY_ART_POOL[0][2]
 
 
 def _build_escape_challenge(
@@ -1792,15 +2023,16 @@ def _build_escape_challenge(
     top = all_logs[0] if all_logs else None
     wk_id = str(top.get("week_id") or fallback_week_id) if top else (fallback_week_id or "week_6")
     top_code = str(top.get("weakness_code") or "warmup_rule_error") if top else "warmup_rule_error"
-    top_label = (
-        str(top.get("label") or WEAKNESS_LABELS.get(top_code, "Boundary Check"))
-        if top
-        else WEAKNESS_LABELS["warmup_rule_error"]
+    top_label = WEAKNESS_LABELS.get(
+        top_code,
+        str(top.get("label") if top else "Loop Rule Check"),
     )
+    learner_id_str = str(learner_profile.get("learner_id") or "")
+    week_name = _format_week_display_name(wk_id, learner_id_str or None)
     evidence = (
-        f"{top['count']}x mistake(s) in {wk_id.replace('_', ' ').title()}: {top.get('last_detail', top_label)}"
+        f"Triggered after {_plural(int(top['count']), 'mistake')} in {week_name} ({top_label}). Solve this quick check to push the Glitch Hound back."
         if top
-        else "The Glitch Hound closed to 0m. Prove one core boundary rule in Python to break free."
+        else "The Glitch Hound closed to 0m. Pick the valid Python rule below to break free."
     )[:295]
 
     base_algo = _base_algorithm_for_week(wk_id)
@@ -1810,23 +2042,23 @@ def _build_escape_challenge(
 
     if top_code == "sycophancy_pushback":
         story_prompt = (
-            f"The Glitch Hound trapped you using Alex's false excuse ({top_label}). "
+            f"The Glitch Hound trapped you because Alex talked you out of a fix ({top_label}). "
             "Reject the shortcut and pick the exact Python rule that passes all checks."
         )
     elif top_code == "wrong_line_pin":
         story_prompt = (
-            f"The Glitch Hound cornered you while you searched for a bug ({top_label}). "
-            "Spot the exact missing boundary guard below to escape!"
+            f"The Glitch Hound cornered you while searching for a bug ({top_label}). "
+            "Pick the missing boundary check below to break free!"
         )
     elif top_code in ("concept_misconception", "incomplete_explanation"):
         story_prompt = (
             f"The Glitch Hound blocked the vault exit on {top_label}. "
-            "Pick the true invariant rule in Python to break free."
+            "Pick the valid rule in Python to push it back."
         )
     else:
         story_prompt = (
-            f"The Glitch Hound caught up to 0m! Clear this targeted challenge on {top_label} "
-            "to push it back to 35m and continue escaping."
+            f"The Glitch Hound caught up to 0m! Clear this quick check on {top_label} "
+            "to push it back to 35m and keep going."
         )
 
     challenge = EscapeChallengeSchema(
@@ -1907,12 +2139,13 @@ def _validate_weakness_entries(
     validated: list[WeaknessLogEntrySchema] = []
     for item in raw_entries:
         try:
+            code = str(item.get("weakness_code") or "warmup_rule_error")
             validated.append(
                 WeaknessLogEntrySchema(
                     week_id=str(item.get("week_id") or "week_6"),
                     mission_key=str(item.get("mission_key") or "m2"),  # type: ignore[arg-type]
-                    weakness_code=str(item.get("weakness_code") or "warmup_rule_error"),
-                    label=str(item.get("label") or "Logged Weakness"),
+                    weakness_code=code,
+                    label=WEAKNESS_LABELS.get(code, str(item.get("label") or "Logged Weakness")),
                     count=max(1, int(item.get("count", 1))),
                     cycle_count=max(0, int(item.get("cycle_count", 0))),
                     passed_mission=bool(item.get("passed_mission", False)),
@@ -2145,7 +2378,7 @@ def _choose_boss_chapter_for_learner(
         elif mistakes:
             boss_cid = "chapter_1_binary_search"
             reason = (
-                f"Dreamer gathered {len(mistakes)} mistake(s) across Missions 1-3 and placed the boundary trap inside Alex's Boss code."
+                f"Dreamer gathered {_plural(len(mistakes), 'mistake')} across Missions 1-3 and placed the boundary trap inside Alex's Boss code."
             )
         else:
             boss_cid = "chapter_2a_insertion_sort"
@@ -2444,8 +2677,12 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
         resolved_mission_key = "m2"
 
     if (
-        resolved_week_id in ("week_6", "week_7", "week_8")
-        and chapter["chapter_id"] != "chapter_1_binary_search"
+        resolved_week_id.startswith("week_")
+        and resolved_week_id not in ("week_1", "week_2", "week_3")
+        and (
+            chapter["chapter_id"] != "chapter_1_binary_search"
+            or resolved_week_id.startswith("week_gen-")
+        )
     ):
         unlocked_weeks = set(learner_profile.get("unlocked_weeks") or ["week_6"])
         if resolved_week_id not in unlocked_weeks:
@@ -2453,14 +2690,15 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
                 status_code=403,
                 detail="This Vault Wing is still locked. Clear the previous week first.",
             )
-        done_for_week = set(
-            (learner_profile.get("week_progress") or {}).get(resolved_week_id) or []
-        )
-        if resolved_mission_key == "m2" and "m1" not in done_for_week:
-            raise HTTPException(
-                status_code=403,
-                detail="Complete Door 1 (Warmup Check) before opening Door 2.",
+        if resolved_week_id in ("week_6", "week_7", "week_8") or req.week_id is not None:
+            done_for_week = set(
+                (learner_profile.get("week_progress") or {}).get(resolved_week_id) or []
             )
+            if resolved_mission_key == "m2" and "m1" not in done_for_week:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Complete Door 1 (Warmup Check) before opening Door 2.",
+                )
 
     record = SessionRecord(
         state=state,
@@ -2489,18 +2727,18 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
     alex_message = chapter["alex_intro"]
     top_evidence = str(adapt.get("targeted_weakness_evidence") or "").strip()
     if resolved_mission_key == "m4_drill" and adapt:
-        w_label = str(adapt.get("targeted_weakness_label") or "logged weakness")
+        w_label = str(adapt.get("targeted_weakness_label") or "this skill")
         m_count = int(adapt.get("total_mistakes_considered", 1))
         evidence_note = f" ({top_evidence})" if top_evidence else ""
         alex_message = (
-            f"Dreamer added this Mission 4 drill after {m_count} logged mistake(s) in {w_label}{evidence_note}. "
+            f"Door 4 was added after {_plural(m_count, 'mistake')} in {w_label}{evidence_note}. "
             f"{chapter['alex_intro']}"
         )
         base_brief = public_chapter.mission_brief or public_chapter.goal
         public_chapter = public_chapter.model_copy(
             update={
                 "mission_brief": (
-                    f"Targeted Weakness Drill ({w_label}, {m_count} logged mistake(s){evidence_note}): {base_brief}"
+                    f"Targeted Drill ({w_label}, {_plural(m_count, 'mistake')}{evidence_note}): {base_brief}"
                 )
             }
         )
@@ -2512,13 +2750,13 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
         rnd = int(adapt.get("regeneration_count", 1)) + 1
         evidence_note = f" ({top_evidence})" if top_evidence else ""
         alex_message = (
-            f"Regenerated Week (Round {rnd}, focus: {w_label}{evidence_note}). {chapter['alex_intro']}"
+            f"Round {rnd} focuses on {w_label}{evidence_note}. {chapter['alex_intro']}"
         )
         base_brief = public_chapter.mission_brief or public_chapter.goal
         public_chapter = public_chapter.model_copy(
             update={
                 "mission_brief": (
-                    f"Regenerated Round {rnd} targeting {w_label}{evidence_note}: {base_brief}"
+                    f"Round {rnd} · Focus: {w_label}{evidence_note}. {base_brief}"
                 )
             }
         )
@@ -2665,7 +2903,7 @@ def submit_pin(req: PinRequest) -> PinResponse:
                 learner_profile["week_adaptations"] = adaptations
             peer_response = peer_response.model_copy(
                 update={
-                    "message": f"Looks like we hit 3 tries — here is the bug fix! {solution_summary}",
+                    "message": f"Looks like we hit 3 tries — here is the bug fix:\n{solution_summary}",
                     "follow_up_prompt": "Good luck next time! Continue to the next door.",
                 }
             )
@@ -2866,7 +3104,7 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
                     learner_profile["week_adaptations"] = adaptations
                 peer_response = peer_response.model_copy(
                     update={
-                        "message": f"After 3 tries, here is the solution! {solution_summary}",
+                        "message": f"After 3 tries, here is the solution:\n{solution_summary}",
                         "follow_up_prompt": "Good luck next time! Continue to the next door.",
                     }
                 )
@@ -2978,7 +3216,7 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
                 learner_profile["week_adaptations"] = adaptations
             peer_response = peer_response.model_copy(
                 update={
-                    "message": f"After 3 tries, here is the bug fix! {solution_summary}",
+                    "message": f"After 3 tries, here is the bug fix:\n{solution_summary}",
                     "follow_up_prompt": "Good luck next time! Continue to the next door.",
                 }
             )
@@ -3247,6 +3485,7 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
         _clear_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
         _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
         mistake_count = 0
+        just_escaped = False
         if target_mission_key == "m4_drill":
             adaptations = dict(learner_profile.get("week_adaptations") or {})
             if target_week_id in adaptations:
@@ -3259,15 +3498,18 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
                 if str(item.get("week_id") or "") == target_week_id:
                     item["cycle_count"] = 0
             learner_profile["weakness_logs"] = updated_logs
-            next_wk = _next_base_week_id(target_week_id)
+            next_wk, is_final = _next_sequential_week_id(
+                learner_profile, record.learner_id, target_week_id
+            )
             if next_wk:
                 _unlock_week(learner_profile, next_wk)
                 week_unlocked_next = next_wk
-            elif target_week_id == "week_8":
+            elif is_final:
                 learner_profile["escaped_vault"] = True
                 learner_profile["monster_distance"] = 100
+                just_escaped = True
 
-        if record.chapter_id == "chapter_1_binary_search":
+        if record.chapter_id == "chapter_1_binary_search" and not target_week_id.startswith("week_gen-"):
             if "mission_3_teach_alex" in (learner_profile.get("completed_missions") or []):
                 _mark_mission_completed(learner_profile, "mission_4_dreamer_boss")
                 learner_profile["escaped_vault"] = True
@@ -3280,7 +3522,7 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
                 _mark_mission_unlocked(learner_profile, "mission_4_dreamer_boss")
         else:
             _mark_mission_completed(learner_profile, "mission_4_dreamer_boss")
-            if not (target_mission_key == "m4_drill" and target_week_id == "week_8" and learner_profile.get("escaped_vault")):
+            if not just_escaped:
                 learner_profile["monster_distance"] = _clamp_monster_distance(
                     int(learner_profile.get("monster_distance", 65)) + 18
                 )
@@ -3348,7 +3590,7 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
             learner_profile["week_adaptations"] = adaptations
         peer_response = peer_response.model_copy(
             update={
-                "message": f"Looks like we hit 3 tries — here is the full proof! {solution_summary}",
+                "message": f"Looks like we hit 3 tries — here is the full proof:\n{solution_summary}",
                 "follow_up_prompt": "Good luck next time! Continue to the next door.",
             }
         )
@@ -3461,7 +3703,10 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
 
     target_week_id = record.week_id or _week_id_for_chapter(record.chapter_id)
     week_done = set((learner_profile.get("week_progress") or {}).get(target_week_id) or [])
-    is_legacy_ch1 = record.chapter_id == "chapter_1_binary_search"
+    is_legacy_ch1 = (
+        record.chapter_id == "chapter_1_binary_search"
+        and not target_week_id.startswith("week_gen-")
+    )
     passed_mastery = (state.pushback_action == "hold_firm" and state.flaw_resolved) or (
         not is_legacy_ch1
         and state.pushback_action is None
@@ -3590,7 +3835,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
         fallback_algo = current_chapter.get("algorithm", "min_heap_sift_down")
         if target_week_id.startswith("week_gen-"):
             gen_cid = target_week_id[len("week_") :]
-            for gen_raw in STORE.list_generated_chapters(record.learner_id, limit=12):
+            for gen_raw in STORE.list_generated_chapters(record.learner_id, limit=20):
                 if gen_raw.get("chapter_id") == gen_cid:
                     fallback_algo = (
                         gen_raw.get("parsed_summary", {}).get("matched_algorithm")
@@ -3598,31 +3843,37 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                     )
                     break
         base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=fallback_algo)
+        week_display = _format_week_display_name(target_week_id, record.learner_id)
 
         if (
-            missions_with_mistakes > 2
+            missions_with_mistakes >= 2
             or max_weakness_mistakes >= 3
             or max_mission_mistakes >= 3
             or total_cycle_mistakes >= 4
         ):
             assert top_entry is not None
             top_code = str(top_entry["weakness_code"])
-            top_label = str(top_entry["label"])
+            top_label = WEAKNESS_LABELS.get(top_code, str(top_entry["label"]))
+            top_tip = WEAKNESS_PLAIN_TIPS.get(
+                top_code, "Check boundary conditions on small test inputs before submitting."
+            )
             top_evidence = str(top_entry.get("last_detail") or top_label)[:160]
             new_regen_count = current_regen_count + 1
             regen_cid, regen_algo = _select_weakness_variant(
                 base_algo, top_code, rotation_index=new_regen_count - 1
             )
-            if missions_with_mistakes > 2:
-                mission_list_txt = ", ".join(sorted(k.upper() for k, v in by_mission.items() if v >= 1))
+            if missions_with_mistakes >= 2:
                 reason_txt = (
-                    f"Mistakes logged across {missions_with_mistakes} missions ({mission_list_txt}). "
-                    f"Top weakness: {top_label}. Regenerate {target_week_id} (Round {new_regen_count + 1}) to master this gap."
+                    f"You had mistakes across {missions_with_mistakes} doors in {week_display}, "
+                    f"mostly in {top_label}. Repeat {week_display} in Round {new_regen_count + 1} with fresh exercises "
+                    f"focused on this gap.\nTip: {top_tip}"
                 )
             else:
+                peak_mistakes = max(max_weakness_mistakes, max_mission_mistakes)
                 reason_txt = (
-                    f"Dreamer logged {total_cycle_mistakes} mistake(s) (peak {max(max_weakness_mistakes, max_mission_mistakes)} "
-                    f"in {top_label}). Regenerate {target_week_id} (Round {new_regen_count + 1}) leaning toward {top_label}."
+                    f"You had {_plural(total_cycle_mistakes, 'mistake')} in {week_display}, "
+                    f"mostly in {top_label} ({_plural(peak_mistakes, 'mistake')}). "
+                    f"Start Round {new_regen_count + 1} with fresh exercises tailored to this area.\nTip: {top_tip}"
                 )
             existing_mode = existing_adapt.get("mode")
             week_adaptations[target_week_id] = {
@@ -3652,7 +3903,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
             )
             unlocked_chapter_id = regen_cid
             recommended_focus = (
-                f"Regenerate {target_week_id} Round {new_regen_count + 1} leaning toward {top_label}."
+                f"Start {week_display} Round {new_regen_count + 1} with fresh exercises focused on {top_label}."
             )
             adaptation_summary = reason_txt
             unlocked_chapter_raw = _get_chapter_by_id(unlocked_chapter_id)
@@ -3671,14 +3922,14 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
         elif total_cycle_mistakes >= 1:
             assert top_entry is not None
             top_code = str(top_entry["weakness_code"])
-            top_label = str(top_entry["label"])
+            top_label = WEAKNESS_LABELS.get(top_code, str(top_entry["label"]))
             top_evidence = str(top_entry.get("last_detail") or top_label)[:160]
             drill_cid, drill_algo = _select_weakness_variant(
                 base_algo, top_code, rotation_index=current_regen_count
             )
             reason_txt = (
-                f"Dreamer logged {total_cycle_mistakes} mistake(s) on {top_label} ({top_evidence}) "
-                "and added Mission 4 where Alex makes a targeted bug for you to diagnose."
+                f"You had {_plural(total_cycle_mistakes, 'mistake')} in {top_label}. "
+                "Door 4 is now open: Alex wrote a new bug in this exact area for you to catch."
             )
             week_adaptations[target_week_id] = {
                 "mode": "add_alex_drill",
@@ -3710,7 +3961,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                 outcome_branch = "path_b_reinforcement"
             unlocked_chapter_id = drill_cid
             recommended_focus = (
-                f"Complete Mission 4 (Alex Weakness Drill) targeting {top_label}."
+                f"Complete Door 4 (Alex Weakness Drill) targeting {top_label}."
             )
             adaptation_summary = reason_txt
             unlocked_chapter_raw = _get_chapter_by_id(unlocked_chapter_id)
@@ -3741,23 +3992,23 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                 else:
                     unlocked_chapter_id = "chapter_week6_min_heap"
                     recommended_focus = (
-                        "Review Week 6 (Binary Min-Heap) or upload new lecture slides for another custom week."
+                        "Continue to the next Vault Wing or add another lecture week from your course slides."
                     )
             elif state.pushback_action == "fold_to_peer" or "sycophancy" in state.blind_spots:
                 outcome_branch = "path_b_sycophancy"
                 unlocked_chapter_id = retry_chapter_id
                 recommended_focus = (
-                    "Defend loop invariants against confident peer excuses without folding."
+                    "Stand firm with your passing test when Alex pushes back with an excuse."
                 )
             else:
                 outcome_branch = "path_b_reinforcement"
                 unlocked_chapter_id = retry_chapter_id
                 recommended_focus = (
-                    "Complete Mission 2 (Catch Alex's Bug) in this week before moving ahead."
+                    f"Complete Door 2 (Catch Alex's Bug) in {week_display} before moving ahead."
                 )
             unlocked_chapter_raw = _get_chapter_by_id(unlocked_chapter_id)
             adaptation_summary = (
-                f"No new cycle mistakes on {target_week_id}; scheduled {unlocked_chapter_raw['title']}."
+                f"Clean pass on {week_display}; ready for {unlocked_chapter_raw['title']}."
             )
             adaptation_obj = DreamAdaptationSchema(
                 action="none",
@@ -3924,14 +4175,16 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
 
     unlocked_next_week_id: Optional[str] = None
     if not is_legacy_ch1 and adaptation_obj.action == "none" and passed_mastery:
-        next_wk = _next_base_week_id(target_week_id)
+        next_wk, is_final = _next_sequential_week_id(
+            learner_profile, record.learner_id, target_week_id
+        )
         if next_wk:
             _unlock_week(learner_profile, next_wk)
             unlocked_next_week_id = next_wk
             learner_profile["monster_distance"] = _clamp_monster_distance(
                 int(learner_profile.get("monster_distance", 65)) + 15
             )
-        elif target_week_id == "week_8":
+        elif is_final:
             learner_profile["escaped_vault"] = True
             learner_profile["monster_distance"] = 100
         else:
@@ -4559,25 +4812,29 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
     else:
         target_week_id = _week_id_for_chapter(req.chapter_id)
 
-    if target_week_id in ("week_6", "week_7", "week_8"):
+    if (
+        target_week_id.startswith("week_")
+        and target_week_id not in ("week_1", "week_2", "week_3")
+    ):
         unlocked_weeks = set(learner_profile.get("unlocked_weeks") or ["week_6"])
         if target_week_id not in unlocked_weeks:
             raise HTTPException(
                 status_code=403,
                 detail="This Vault Wing is still locked. Clear the previous week first.",
             )
-        done_for_week = set(
-            (learner_profile.get("week_progress") or {}).get(target_week_id) or []
-        )
-        if "m2" not in done_for_week:
-            raise HTTPException(
-                status_code=403,
-                detail="Clear Door 2 (Catch Alex's Bug) before opening Door 3.",
+        if target_week_id in ("week_6", "week_7", "week_8") or req.week_id is not None:
+            done_for_week = set(
+                (learner_profile.get("week_progress") or {}).get(target_week_id) or []
             )
+            if "m2" not in done_for_week:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Clear Door 2 (Catch Alex's Bug) before opening Door 3.",
+                )
 
     custom_teach = None
     if req.chapter_id.startswith("gen-"):
-        for gen_raw in STORE.list_generated_chapters(canonical_id, limit=12):
+        for gen_raw in STORE.list_generated_chapters(canonical_id, limit=20):
             if gen_raw.get("chapter_id") == req.chapter_id.strip():
                 gen_rec = GeneratedChapterRecordSchema.model_validate(gen_raw)
                 custom_teach = gen_rec.custom_teach
@@ -4637,13 +4894,16 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
             f"Door 3 unlocked! You taught Alex cleanly. Dreamer loaded Alex's Mission 4 Boss: {flaw_choice.next_chapter_title}."
         )
     else:
+        source_opts = custom_teach.options if custom_teach else puzzle.options
+        chosen_opt = next((o for o in source_opts if o.option_id == req.selected_option_id), None)
+        chosen_label = chosen_opt.label if chosen_opt else req.selected_option_id
         if not option_correct:
             _record_weakness_mistake(
                 learner_profile,
                 week_id=target_week_id,
                 mission_key="m3",
                 weakness_code="concept_misconception",
-                detail=f"Picked wrong concept rule '{req.selected_option_id}' on {concept_title}.",
+                detail=f"Picked rule '{chosen_label[:120]}' on {concept_title}.",
             )
         if not explanation_clear:
             _record_weakness_mistake(
@@ -4673,18 +4933,18 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
             learner_profile["boss_chapter_id"] = boss_cid
             next_mission_id = "mission_4_dreamer_boss"
             story_feedback = (
-                f"Solution revealed after 3 mistakes. Good luck next time! {solution_summary}"
+                f"Solution revealed after 3 tries. Good luck next time! {solution_summary}"
             )
             peer_response = peer_response.model_copy(
                 update={
-                    "message": f"After 3 tries, here is the concept rule! {solution_summary}",
+                    "message": f"After 3 tries, here is the core rule:\n{solution_summary}",
                     "follow_up_prompt": "Good luck next time! Run Dreamer Study Plan now.",
                 }
             )
         else:
             next_mission_id = None
             story_feedback = (
-                "The Glitch Hound moved closer! Pick the right invariant rule and explain why the edge case fails without it."
+                "The Glitch Hound moved closer! Pick the rule that holds on edge cases and explain why it works."
             )
 
     STORE.save_learner_profile(learner_profile)
@@ -4853,11 +5113,35 @@ def generate_chapter_from_uploads(
         )
     )
 
+    learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=True)
+    existing_weeks, _ = _build_simple_weeks(learner_profile, canonical_id)
+    max_existing_num = max((w.week_number for w in existing_weeks), default=8)
+    new_week_num = _parse_week_number(clean_week, fallback=max_existing_num + 1)
+    used_images = {w.story_image for w in existing_weeks if w.story_image} | {
+        v[0] for v in CORE_WEEK_STORY_IMAGES.values()
+    }
+    new_chapter_id = f"gen-{uuid.uuid4().hex[:10]}"
+    story_image, story_image_alt, wing_place = _assign_unique_story_art(
+        used_images,
+        chapter_id=new_chapter_id,
+        week_label=clean_week,
+        week_num=new_week_num,
+        topic=clean_theme,
+        title=storyline.chapter_title,
+        topics=signals.topics,
+    )
+    short_summary = _three_word_summary_for_topic(clean_theme, signals.matched_algorithm)
+
     record = GeneratedChapterRecordSchema(
-        chapter_id=f"gen-{uuid.uuid4().hex[:10]}",
+        chapter_id=new_chapter_id,
         learner_id=canonical_id,
         week_label=clean_week[:64],
+        week_number=new_week_num,
         theme=clean_theme[:120],
+        story_image=story_image,
+        story_image_alt=story_image_alt[:200],
+        wing_name=wing_place[:80],
+        short_summary=short_summary[:80],
         created_at_utc=utc_now_iso(include_microseconds=True),
         storage_backend=saved_note.storage_backend,
         s3_key=saved_note.s3_key,
@@ -4881,8 +5165,17 @@ def generate_chapter_from_uploads(
         custom_teach=custom_puzzles.teach if custom_puzzles else None,
     )
     STORE.save_generated_chapter(canonical_id, record.model_dump())
-    learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=True)
-    _unlock_week(learner_profile, f"week_{record.chapter_id}")
+
+    accessible_nums = [w.week_number for w in existing_weeks if not w.locked]
+    locked_nums = [w.week_number for w in existing_weeks if w.locked]
+    max_accessible = max(accessible_nums) if accessible_nums else 6
+    is_before_accessible = new_week_num < max_accessible
+    has_locked_at_or_before = any(n <= new_week_num for n in locked_nums)
+    if is_before_accessible and not has_locked_at_or_before:
+        _unlock_week(learner_profile, f"week_{record.chapter_id}")
+    else:
+        learner_profile["escaped_vault"] = False
+
     STORE.save_learner_profile(learner_profile)
     _orchestrator().record_trace(
         learner_id=canonical_id,
@@ -4907,7 +5200,7 @@ def list_generated_chapters(learner_id: str) -> GeneratedChaptersListResponse:
     canonical_id = profile["learner_id"]
     items = [
         GeneratedChapterRecordSchema.model_validate(item)
-        for item in STORE.list_generated_chapters(canonical_id, limit=10)
+        for item in STORE.list_generated_chapters(canonical_id, limit=20)
     ]
     return GeneratedChaptersListResponse(
         learner_id=canonical_id,
@@ -5158,12 +5451,12 @@ def _build_simple_weeks(
                     f"Targets {weakness_focus_label}{f' ({weakness_evidence})' if weakness_evidence else ''}: pick the safe rule and pass 3 Python checks."
                     if weakness_focus_label
                     else (
-                        "Pick the valid lecture rule and verify 3 quick checks."
+                        "Pick the safe core rule and verify 3 quick checks."
                         if custom_warmup
                         else "Pick the safe loop rule and verify 3 small Python tests."
                     )
                 )[:240],
-                tool_label="Slide Rule Check" if custom_warmup else "Python Tests",
+                tool_label="Rule Checks" if custom_warmup else "Python Tests",
                 completed="m1" in done_keys,
                 auto_solved="m1" in auto_keys,
                 mistake_count=int(wk_mistake_counts.get("m1", 0)),
@@ -5248,6 +5541,8 @@ def _build_simple_weeks(
         *,
         wk_id: str,
         wk_num: int,
+        wing_idx: int,
+        prev_wk_num: Optional[int],
         title: str,
         topic: str,
         summary: str,
@@ -5262,6 +5557,9 @@ def _build_simple_weeks(
         t_puzzle: TeachPuzzleSchema,
         demo_opt_id: str,
         demo_sample: str,
+        story_image_val: str,
+        story_image_alt_val: str,
+        wing_place: str,
     ) -> SimpleWeekSchema:
         adapt = dict(week_adaptations.get(wk_id) or {})
         raw_mode = adapt.get("mode")
@@ -5309,40 +5607,35 @@ def _build_simple_weeks(
         if adapt_mode == "add_alex_drill" and adapt.get("drill_chapter_id") and adapt.get("drill_algorithm"):
             drill_ch_id = str(adapt["drill_chapter_id"])
             drill_algo = str(adapt["drill_algorithm"])
-            ev_txt = f" — {focus_evidence}" if focus_evidence else ""
             weakness_focus_note = (
-                f"Extra Alex Drill · Targets {focus_label or 'logged weakness'} "
-                f"({mistakes_considered} logged mistake(s)){ev_txt}"
+                f"Door 4 targets {focus_label or 'this skill'} after "
+                f"{_plural(mistakes_considered, 'mistake')}."
             )
         elif adapt_mode == "regenerate_week":
-            ev_txt = f" — {focus_evidence}" if focus_evidence else ""
             weakness_focus_note = (
-                f"Regenerated Round {regen_count + 1} · Focused on {focus_label or 'logged weaknesses'} "
-                f"({mistakes_considered} logged mistake(s)){ev_txt}"
+                f"Round {regen_count + 1} focuses on {focus_label or 'your logged weaknesses'} "
+                f"after {_plural(mistakes_considered, 'mistake')}."
             )
 
         pending_regen = bool(adapt.get("pending_regeneration", False))
         if pending_regen and adapt.get("reason"):
             weakness_focus_note = str(adapt["reason"])
 
-        week_locked = False if is_custom else (wk_id not in unlocked_weeks)
+        week_locked = wk_id not in unlocked_weeks
         story_meta = WEEK_STORYLINE_META.get(wk_id)
+        prev_label = f"Week {prev_wk_num}" if prev_wk_num is not None else "the previous wing"
+        this_label = f"Week {wk_num}"
         week_unlock_hint = (
-            story_meta["unlock_hint"]
-            if (week_locked and story_meta)
-            else ("Complete the previous week to unlock this Vault Wing." if week_locked else None)
+            f"Complete {prev_label} to unlock {this_label}."
+            if week_locked
+            else None
         )
-        vault_wing = (
-            story_meta["vault_wing"]
-            if story_meta
-            else f"Bonus Wing · {topic}"
-        )
+        vault_wing = f"Vault Wing {wing_idx} · {wing_place}"
         story_quest = (
             story_meta["story_quest"]
             if story_meta
-            else f"Side quest from your uploaded slides ({topic}). Clear all 3 doors to outrun the Glitch Hound."
+            else f"The Glitch Hound stalks the {wing_place}. Master {topic} across 3 vault doors to outrun it."
         )
-        story_image, story_image_alt = _story_image_for_week(wk_id, effective_algo, effective_topic, title)
 
         missions = _make_missions(
             wk_id,
@@ -5375,8 +5668,8 @@ def _build_simple_weeks(
             unlock_hint=week_unlock_hint,
             story_quest=story_quest,
             vault_wing=vault_wing,
-            story_image=story_image,
-            story_image_alt=story_image_alt,
+            story_image=story_image_val,
+            story_image_alt=story_image_alt_val,
             is_custom=is_custom,
             is_custom_warmup=effective_custom_warmup,
             regeneration_count=regen_count,
@@ -5424,34 +5717,41 @@ def _build_simple_weeks(
         ),
     ]
 
-    weeks: list[SimpleWeekSchema] = []
+    raw_week_specs: list[dict[str, Any]] = []
     for wk_id, wk_num, title, topic, summary, algo, ch_id in base_defs:
         w_prompt, w_lines, w_opts, w_tests = _warmup_snippet_for_algorithm(algo)
         t_spec = _teach_spec(algo)
-        weeks.append(
-            _assemble_week(
-                wk_id=wk_id,
-                wk_num=wk_num,
-                title=title,
-                topic=topic,
-                summary=summary,
-                algo=algo,
-                ch_id=ch_id,
-                is_custom=False,
-                is_custom_warmup=False,
-                w_prompt=w_prompt,
-                w_lines=w_lines,
-                w_opts=w_opts,
-                w_tests=w_tests,
-                t_puzzle=build_teach_puzzle("mission_3_teach_alex", algo),
-                demo_opt_id=str(t_spec["correct_option"]),
-                demo_sample=_TEACH_SAMPLES.get(algo, _TEACH_SAMPLES["binary_search"]),
-            )
+        c_img, c_place, c_alt = CORE_WEEK_STORY_IMAGES[wk_id]
+        raw_week_specs.append(
+            {
+                "sort_key": (wk_num, 0, ""),
+                "wk_id": wk_id,
+                "wk_num": wk_num,
+                "title": title,
+                "topic": topic,
+                "summary": summary,
+                "algo": algo,
+                "ch_id": ch_id,
+                "is_custom": False,
+                "is_custom_warmup": False,
+                "w_prompt": w_prompt,
+                "w_lines": w_lines,
+                "w_opts": w_opts,
+                "w_tests": w_tests,
+                "t_puzzle": build_teach_puzzle("mission_3_teach_alex", algo),
+                "demo_opt_id": str(t_spec["correct_option"]),
+                "demo_sample": _TEACH_SAMPLES.get(algo, _TEACH_SAMPLES["binary_search"]),
+                "story_image": c_img,
+                "story_image_alt": c_alt,
+                "wing_place": c_place,
+                "extracted_topics": [],
+                "week_label": f"Week {wk_num}",
+            }
         )
 
     generated_records = [
         GeneratedChapterRecordSchema.model_validate(item)
-        for item in STORE.list_generated_chapters(canonical_id, limit=6)
+        for item in STORE.list_generated_chapters(canonical_id, limit=20)
     ]
     for idx, gen in enumerate(generated_records, start=9):
         wk_id = f"week_{gen.chapter_id}"
@@ -5487,31 +5787,100 @@ def _build_simple_weeks(
         topic_txt = (
             gen.theme[:80]
             if gen.theme
-            else (", ".join(gen.parsed_summary.extracted_topics[:2])[:80] or "Course Slides")
+            else (", ".join(gen.parsed_summary.extracted_topics[:2])[:80] or "Core Algorithms")
         )
-        title_txt = (
-            gen.storyline.chapter_title
-            if gen.week_label.lower() in gen.storyline.chapter_title.lower()
-            else f"{gen.week_label}: {gen.storyline.chapter_title}"
-        )[:120]
+        parsed_num = gen.week_number or _parse_week_number(gen.week_label, fallback=idx)
+        raw_chap_title = gen.storyline.chapter_title.strip()
+        if re.match(r"^week\s+\d+\b", raw_chap_title, re.IGNORECASE):
+            title_txt = raw_chap_title[:120]
+        elif re.match(r"^week\s+\d+\b", gen.week_label.strip(), re.IGNORECASE):
+            title_txt = f"{gen.week_label.strip()}: {raw_chap_title}"[:120]
+        else:
+            title_txt = f"Week {parsed_num}: {topic_txt}"[:120]
+
+        short_sum = gen.short_summary or _three_word_summary_for_topic(topic_txt, algo)
+        raw_week_specs.append(
+            {
+                "sort_key": (parsed_num, 1, gen.created_at_utc),
+                "wk_id": wk_id,
+                "wk_num": parsed_num,
+                "title": title_txt,
+                "topic": topic_txt,
+                "summary": short_sum,
+                "algo": algo,
+                "ch_id": gen.chapter_id,
+                "is_custom": True,
+                "is_custom_warmup": has_custom_w,
+                "w_prompt": w_prompt,
+                "w_lines": w_lines,
+                "w_opts": w_opts,
+                "w_tests": w_tests,
+                "t_puzzle": t_puzzle,
+                "demo_opt_id": demo_opt_id,
+                "demo_sample": demo_sample,
+                "story_image": gen.story_image,
+                "story_image_alt": gen.story_image_alt,
+                "wing_place": gen.wing_name,
+                "extracted_topics": gen.parsed_summary.extracted_topics,
+                "week_label": gen.week_label,
+            }
+        )
+
+    raw_week_specs.sort(key=lambda item: item["sort_key"])
+    seen_images: set[str] = {v[0] for v in CORE_WEEK_STORY_IMAGES.values()}
+    weeks: list[SimpleWeekSchema] = []
+    for wing_idx, spec in enumerate(raw_week_specs, start=1):
+        prev_wk_num = raw_week_specs[wing_idx - 2]["wk_num"] if wing_idx > 1 else None
+        if spec["is_custom"]:
+            saved_img = spec.get("story_image")
+            saved_disk = (
+                (REPO_ROOT / "frontend" / "public" / saved_img.lstrip("/")).exists()
+                if isinstance(saved_img, str) and saved_img.startswith("/story/")
+                else False
+            )
+            if saved_img and saved_disk and saved_img not in seen_images:
+                img_path = saved_img
+                img_alt = spec.get("story_image_alt") or f"{spec['topic']} Vault Wing"
+                wing_place = spec.get("wing_place") or "Vault Corridor"
+            else:
+                img_path, img_alt, wing_place = _assign_unique_story_art(
+                    seen_images,
+                    chapter_id=spec["ch_id"],
+                    week_label=spec["week_label"],
+                    week_num=spec["wk_num"],
+                    topic=spec["topic"],
+                    title=spec["title"],
+                    topics=spec["extracted_topics"],
+                )
+            seen_images.add(img_path)
+        else:
+            img_path = spec["story_image"]
+            img_alt = spec["story_image_alt"]
+            wing_place = spec["wing_place"]
+
         weeks.append(
             _assemble_week(
-                wk_id=wk_id,
-                wk_num=idx,
-                title=title_txt,
-                topic=topic_txt,
-                summary="Practice slide rules",
-                algo=algo,
-                ch_id=gen.chapter_id,
-                is_custom=True,
-                is_custom_warmup=has_custom_w,
-                w_prompt=w_prompt,
-                w_lines=w_lines,
-                w_opts=w_opts,
-                w_tests=w_tests,
-                t_puzzle=t_puzzle,
-                demo_opt_id=demo_opt_id,
-                demo_sample=demo_sample,
+                wk_id=spec["wk_id"],
+                wk_num=spec["wk_num"],
+                wing_idx=wing_idx,
+                prev_wk_num=prev_wk_num,
+                title=spec["title"],
+                topic=spec["topic"],
+                summary=spec["summary"],
+                algo=spec["algo"],
+                ch_id=spec["ch_id"],
+                is_custom=spec["is_custom"],
+                is_custom_warmup=spec["is_custom_warmup"],
+                w_prompt=spec["w_prompt"],
+                w_lines=spec["w_lines"],
+                w_opts=spec["w_opts"],
+                w_tests=spec["w_tests"],
+                t_puzzle=spec["t_puzzle"],
+                demo_opt_id=spec["demo_opt_id"],
+                demo_sample=spec["demo_sample"],
+                story_image_val=img_path,
+                story_image_alt_val=img_alt,
+                wing_place=wing_place,
             )
         )
 
@@ -5530,6 +5899,8 @@ def _build_simple_weeks(
         "chapter_week8_drill_wrap": "week_8",
         "chapter_week8_drill_steps": "week_8",
     }
+    for gen in generated_records:
+        dream_week_map[gen.chapter_id] = f"week_{gen.chapter_id}"
     unlocked_list = [w for w in weeks if not w.locked]
     if dream_target_chapter in dream_week_map:
         candidate_wk_id = dream_week_map[dream_target_chapter]
@@ -5657,7 +6028,7 @@ def submit_escape_challenge(
         monster_distance=0,
         monster_caught=True,
         test_results=test_results,
-        feedback=(mistakes[0] if mistakes else "That rule failed Python checks. Pick the valid invariant to break free!"),
+        feedback=(mistakes[0] if mistakes else "That rule failed Python checks. Pick the valid rule to break free!"),
         trace_id=trace.trace_id,
     )
 
@@ -5689,7 +6060,7 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
 
     custom_warmup = None
     if target_week.is_custom_warmup and target_week.chapter_id.startswith("gen-"):
-        for gen_raw in STORE.list_generated_chapters(canonical_id, limit=12):
+        for gen_raw in STORE.list_generated_chapters(canonical_id, limit=20):
             if gen_raw.get("chapter_id") == target_week.chapter_id:
                 custom_warmup = GeneratedChapterRecordSchema.model_validate(gen_raw).custom_warmup
                 break
@@ -5725,17 +6096,22 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
         )
         STORE.save_learner_profile(learner_profile)
         feedback = (
-            "All 3 slide rule checks passed. Continue to Mission 2."
+            "All 3 checks passed. Continue to Door 2."
             if (target_week.is_custom_warmup and custom_warmup is not None)
-            else "All 3 Python checks passed. Move to Mission 2 to inspect Alex's code."
+            else "All 3 Python checks passed. Move to Door 2 to inspect Alex's code."
         )
     else:
+        chosen_opt = next(
+            (o for o in target_week.warmup_options if o.condition_id == req.selected_condition_id.strip()),
+            None,
+        )
+        chosen_code_label = chosen_opt.code if chosen_opt else req.selected_condition_id
         _record_weakness_mistake(
             learner_profile,
             week_id=clean_week_id,
             mission_key="m1",
             weakness_code="warmup_rule_error",
-            detail=mistakes[0] if mistakes else f"Warmup rule '{req.selected_condition_id}' failed checks on {target_week.topic}.",
+            detail=mistakes[0] if mistakes else f"Picked '{chosen_code_label}' which failed checks on {target_week.topic}.",
         )
         _adjust_monster_distance(learner_profile, -15, fallback_week_id=clean_week_id)
         mistake_count = _increment_mission_mistake(learner_profile, clean_week_id, "m1")
@@ -5746,13 +6122,13 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
             )
             completed = _mark_mission_auto_solved(learner_profile, clean_week_id, "m1")
             _reset_mission_mistake(learner_profile, clean_week_id, "m1")
-            feedback = f"Good luck next time! {solution_summary}"
+            feedback = f"Good luck next time!\n{solution_summary}"
         else:
             completed = list((learner_profile.get("week_progress") or {}).get(clean_week_id, []))
             feedback = (
                 mistakes[0]
                 if mistakes
-                else "One or more checks failed. Try another rule."
+                else "That choice failed one or more edge-case checks. Compare the options and try another rule."
             )
         STORE.save_learner_profile(learner_profile)
 
@@ -5803,14 +6179,19 @@ def regenerate_week_missions(
         regen_algo = str(adapt["pending_regen_algorithm"])
         new_round = int(adapt.get("pending_regen_round", current_regen + 1))
         top_code = str(adapt.get("targeted_weakness_code") or "warmup_rule_error")
-        top_label = str(adapt.get("targeted_weakness_label") or "Logged Weaknesses")
+        top_label = WEAKNESS_LABELS.get(
+            top_code, str(adapt.get("targeted_weakness_label") or "Logged Weaknesses")
+        )
         top_evidence = str(adapt.get("targeted_weakness_evidence") or "")
         total_considered = int(adapt.get("total_mistakes_considered", 0))
     else:
         week_entries = _get_week_weakness_entries(learner_profile, clean_week_id)
         top_entry = week_entries[0] if week_entries else None
         top_code = str(top_entry["weakness_code"]) if top_entry else "warmup_rule_error"
-        top_label = str(top_entry["label"]) if top_entry else "Boundary & Invariant Check"
+        top_label = WEAKNESS_LABELS.get(
+            top_code,
+            str(top_entry["label"]) if top_entry else "Picking the Safe Loop Rule",
+        )
         top_evidence = str(top_entry.get("last_detail") or "") if top_entry else ""
         total_considered = sum(int(item.get("cycle_count", 0)) for item in week_entries)
         new_round = current_regen + 1
@@ -5819,9 +6200,10 @@ def regenerate_week_missions(
             base_algo, top_code, rotation_index=new_round - 1
         )
 
+    week_display = _format_week_display_name(clean_week_id, canonical_id)
     reason_txt = (
-        f"Regenerated {clean_week_id} (Round {new_round + 1}) around {top_label} "
-        f"({total_considered} logged mistake(s))."
+        f"Round {new_round + 1} of {week_display} focuses on {top_label} "
+        f"after {_plural(total_considered, 'mistake')}."
     )
     week_adaptations[clean_week_id] = {
         "mode": "regenerate_week",

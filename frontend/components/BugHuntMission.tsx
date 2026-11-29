@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { RewardOverlay } from "@/components/RewardOverlay";
+import { FormattedSolution, RewardOverlay } from "@/components/RewardOverlay";
 import {
   requestHint,
   startSession,
@@ -449,7 +449,7 @@ export function BugHuntMission({
 
         {peerMsg ? (
           <div className="bubble bubble-alex" style={{ maxWidth: "100%" }}>
-            <strong>Alex says:</strong> {peerMsg.message}
+            <strong>Alex says:</strong> <FormattedSolution text={peerMsg.message} />
           </div>
         ) : null}
 
@@ -607,11 +607,11 @@ export function BugHuntMission({
             {verifierResult && !verifierResult.bug_confirmed ? (
               <div className="alert alert-warn">
                 <strong>
-                  {guardrailBlocked ? "Guardrail Blocked Concession: " : "Test Result: "}
+                  {guardrailBlocked ? "Alex Is Not Convinced Yet: " : "Test Result: "}
                 </strong>
                 {verifierResult.error
                   ? verifierResult.error
-                  : `Buggy code returned ${verifierResult.actual_text}, which matched expected ${verifierResult.expected_text}. Try an edge case!`}
+                  : `Your input returned ${verifierResult.actual_text}, which matches the expected answer (${verifierResult.expected_text}). Try a trickier edge case that breaks Alex's code!`}
               </div>
             ) : null}
           </div>
@@ -672,9 +672,9 @@ export function BugHuntMission({
             {pushbackResp && !pushbackResp.room_unlocked ? (
               <div className="alert alert-danger stack" style={{ gap: 8 }}>
                 <span>
-                  <strong>Sycophancy Trap:</strong> You agreed with Alex&apos;s false excuse and the
-                  Glitch Hound moved closer. Click <strong>Hold Firm</strong> above to fix the code
-                  and unlock {isDrill ? "the next Vault Wing" : "Door 3"}.
+                  <strong>Don&apos;t Give In:</strong> Alex&apos;s excuse sounds convincing, but
+                  Python already proved the bug! Click <strong>Hold Firm</strong> above to keep
+                  the fix and unlock {isDrill ? "the next Vault Wing" : "Door 3"}.
                 </span>
               </div>
             ) : null}
@@ -686,8 +686,8 @@ export function BugHuntMission({
           <div className="stack">
             {revealedSolution ? (
               <div className="solution-box" style={{ textAlign: "left" }}>
-                <strong>Good Luck Next Time! (Solution Revealed After 3 Mistakes)</strong>
-                <p>{revealedSolution}</p>
+                <strong>Good Luck Next Time! — How to Fix This Bug</strong>
+                <FormattedSolution text={revealedSolution} />
               </div>
             ) : (
               <div className="alert alert-pass">
@@ -711,8 +711,8 @@ export function BugHuntMission({
                   className="btn btn-green"
                 >
                   {pushbackResp?.week_unlocked_next
-                    ? "Enter Next Vault Wing ->"
-                    : "Back to Wing Overview ->"}
+                    ? "Enter Next Vault Wing →"
+                    : "Back to Wing Overview →"}
                 </Link>
                 <Link href="/" className="btn btn-outline">
                   Escape Map
@@ -750,11 +750,11 @@ export function BugHuntMission({
         }
         subtitle={
           revealedSolution
-            ? "After 3 tries, we revealed Alex's bug and unlocked the next step so you can keep moving."
+            ? "After 3 tries, here is the exact bug and fix so you can keep moving forward."
             : isDrill
               ? pushbackResp?.week_unlocked_next
-                ? "You broke Alex's weakness bug and unlocked the next Vault Wing."
-                : "You broke Alex's weakness drill and pushed the Glitch Hound back."
+                ? "You caught Alex's bug and unlocked the next Vault Wing."
+                : "You solved the weakness drill and pushed the Glitch Hound back."
               : "You caught Alex's bug, proved it in Python, and held firm. Door 3 is now unlocked!"
         }
         badgeText={
@@ -769,13 +769,13 @@ export function BugHuntMission({
         ctaLabel={
           revealedSolution
             ? isDrill
-              ? "Back to Wing Overview ->"
-              : "Move to Door 3 (Teach & Plan) ->"
+              ? "Back to Wing Overview →"
+              : "Move to Door 3 (Teach & Plan) →"
             : isDrill
               ? pushbackResp?.week_unlocked_next
-                ? "Enter Next Vault Wing ->"
-                : "Back to Wing Overview ->"
-              : "Enter Door 3: Teach & Plan ->"
+                ? "Enter Next Vault Wing →"
+                : "Back to Wing Overview →"
+              : "Enter Door 3: Teach & Plan →"
         }
         ctaHref={
           isDrill
