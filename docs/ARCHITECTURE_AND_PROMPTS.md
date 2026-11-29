@@ -87,13 +87,16 @@ All system prompts live in Git under [`backend/prompts/`](../backend/prompts/__i
 | Screen / Feature | Screenshot Preview |
 | --- | --- |
 | **01 · Escape Map, Glitch Hound Chase HUD & Profiles** | ![Home Escape Map](screenshots/01-home-escape-map.png) |
-| **02 · Slide Upload -> Chronological Weeks (`Week 5` Open, `Week 9` Locked) & Unique Art** | ![Slide Upload Weeks](screenshots/02-slide-upload-weeks.png) |
-| **03 · Door 1 Warmup Check (Python Rule Verification & Celebration Popup)** | ![Door 1 Warmup](screenshots/03-door1-warmup-feedback.png) |
-| **04 · Door 2 Bug Hunt (Red Pin + Code Guardrail Blocking False Concession)** | ![Door 2 Bug Hunt Guardrail](screenshots/04-door2-bug-hunt-guardrail.png) |
-| **05 · Door 3 Dreamer ("Repeat This Week" Triggered by 2+ Door Mistakes)** | ![Door 3 Repeat This Week](screenshots/05-door3-dreamer-repeat.png) |
-| **06 · Door 4 Targeted Alex Weakness Drill & "Don't Give In" Sycophancy Alert** | ![Door 4 Sycophancy Alert](screenshots/06-door4-sycophancy-drill.png) |
-| **07 · 0m Glitch Hound Ambush Escape Challenge Modal** | ![0m Monster Caught Modal](screenshots/07-monster-caught-escape.png) |
-| **08 · Progress, Persistent Weakness Logs (Kept After Passing) & Amazon S3 Notes** | ![Progress & S3 Notes](screenshots/08-progress-s3-notes.png) |
-| **09 · Live Agent Trace Drawer (`Bedrock + Python Tools + Guardrails`)** | ![Agent Trace Drawer](screenshots/09-agent-trace-drawer.png) |
-| **10 · Skill Mastery Deltas & Dreamer Consolidation Log** | ![Skill Mastery](screenshots/11-skill-mastery-dreamer-log.png) |
-| **11 · Architecture Summary Card** | ![Architecture Card](screenshots/10-architecture-summary.png) |
+| **02 · Add Study Week from Slides (Lecture PDF + Optional Exercise Sheet)** | ![Slide Upload](screenshots/02-slide-upload-weeks.png) |
+| **03 · Door 1 Warmup Check (Pick the Safe Rule, Verified in Python)** | ![Door 1 Warmup](screenshots/03-door1-warmup-feedback.png) |
+| **04 · Door 2 Bug Hunt (Red Pin, Bug Confirmed in Python, Alex Pushes Back)** | ![Door 2 Bug Hunt Guardrail](screenshots/04-door2-bug-hunt-guardrail.png) |
+| **05 · Door 2 Cleared Popup** | ![Door 2 Cleared](screenshots/11-door2-cleared.png) |
+| **06 · Door 3 Teach Alex & Dreamer Adds a Door 4 Weakness Drill (1-Door Mistakes)** | ![Door 3 Dreamer Adds Door 4](screenshots/14-door3-dreamer-adds-door4.png) |
+| **07 · Door 4 Targeted Alex Weakness Drill** | ![Door 4 Drill](screenshots/06-door4-sycophancy-drill.png) |
+| **08 · Door 3 Solution Card After 3 Tries** | ![Door 3 Solution Reveal](screenshots/12-door3-solution-reveal.png) |
+| **09 · "Good Luck Next Time" Solution Popup** | ![Solution Shown Modal](screenshots/13-solution-shown-modal.png) |
+| **10 · "Repeat This Week" (Round 2) Triggered by 2+ Door Mistakes** | ![Repeat This Week](screenshots/05-door3-dreamer-repeat.png) |
+| **11 · 0m Glitch Hound Ambush Escape Challenge Modal** | ![0m Monster Caught Modal](screenshots/07-monster-caught-escape.png) |
+| **12 · Progress: Skill Mastery, Dreamer Log & Weaknesses Kept After Passing** | ![Progress](screenshots/08-progress-s3-notes.png) |
+| **13 · Live Agent Trace Drawer (`Bedrock + Python Tools + Guardrails`)** | ![Agent Trace Drawer](screenshots/09-agent-trace-drawer.png) |
+| **14 · Architecture Summary Card** | ![Architecture Card](screenshots/10-architecture-summary.png) |

@@ -208,13 +208,15 @@ Full module breakdown & prompt contracts: [`docs/ARCHITECTURE_AND_PROMPTS.md`](d
 
 ## Screenshots
 
-| Escape Map & Chase HUD | Chronological Slide Upload Weeks | Door 2 Bug Hunt & Code Guardrail |
+| Escape Map & Chase HUD | Add Study Week from Slides | Door 1 Warmup Check |
 | :---: | :---: | :---: |
-| ![Home Escape Map](docs/screenshots/01-home-escape-map.png) | ![Slide Upload Weeks](docs/screenshots/02-slide-upload-weeks.png) | ![Door 2 Bug Hunt](docs/screenshots/04-door2-bug-hunt-guardrail.png) |
-| **Door 3 "Repeat This Week" Popup** | **Door 4 Drill & Sycophancy Alert** | **0m Glitch Hound Capture Modal** |
-| ![Door 3 Repeat](docs/screenshots/05-door3-dreamer-repeat.png) | ![Door 4 Sycophancy](docs/screenshots/06-door4-sycophancy-drill.png) | ![0m Monster Caught](docs/screenshots/07-monster-caught-escape.png) |
-| **Persistent Weaknesses & S3 Notes** | **Live Agent Trace Drawer** | **Skill Mastery & Dreamer Log** |
-| ![Progress & S3 Notes](docs/screenshots/08-progress-s3-notes.png) | ![Agent Trace](docs/screenshots/09-agent-trace-drawer.png) | ![Skill Mastery](docs/screenshots/11-skill-mastery-dreamer-log.png) |
+| ![Home Escape Map](docs/screenshots/01-home-escape-map.png) | ![Slide Upload](docs/screenshots/02-slide-upload-weeks.png) | ![Door 1 Warmup](docs/screenshots/03-door1-warmup-feedback.png) |
+| **Door 2 Bug Confirmed & Alex Pushback** | **Door 2 Cleared** | **Door 3 Dreamer Adds Door 4** |
+| ![Door 2 Bug Hunt](docs/screenshots/04-door2-bug-hunt-guardrail.png) | ![Door 2 Cleared](docs/screenshots/11-door2-cleared.png) | ![Door 3 Dreamer Adds Door 4](docs/screenshots/14-door3-dreamer-adds-door4.png) |
+| **Door 4 Weakness Drill** | **"Repeat This Week" Popup** | **0m Glitch Hound Capture Modal** |
+| ![Door 4 Drill](docs/screenshots/06-door4-sycophancy-drill.png) | ![Repeat This Week](docs/screenshots/05-door3-dreamer-repeat.png) | ![0m Monster Caught](docs/screenshots/07-monster-caught-escape.png) |
+| **Solution Revealed After 3 Tries** | **Progress, Skill Mastery & Dreamer Log** | **Live Agent Trace Drawer** |
+| ![Solution Revealed](docs/screenshots/13-solution-shown-modal.png) | ![Progress](docs/screenshots/08-progress-s3-notes.png) | ![Agent Trace](docs/screenshots/09-agent-trace-drawer.png) |
 
 ---
 

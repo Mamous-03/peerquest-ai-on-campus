@@ -11,4 +11,4 @@ Hackathon deliverables for **PeerQuest** (`team11`, Reply Student Tech Clash 202
 | [`ARCHITECTURE_AND_PROMPTS.md`](ARCHITECTURE_AND_PROMPTS.md) | Architecture diagram, guardrails matrix, prompts overview, screenshot walkthrough | Level 2 · Optional |
 | [`API_CONTRACT.md`](API_CONTRACT.md) | REST endpoint contract between FastAPI `/backend` and Next.js `/frontend` | Engineering reference |
 | [`demo/peerquest-demo.mp4`](demo/peerquest-demo.mp4) & [`.srt`](demo/peerquest-demo.srt) | `2m 38s` subtitled walkthrough video | Demo of the interaction |
-| [`screenshots/`](screenshots/) | 11 full `1920x1080` UI screenshots | README & architecture docs |
+| [`screenshots/`](screenshots/) | 14 UI screenshots | README & architecture docs |
