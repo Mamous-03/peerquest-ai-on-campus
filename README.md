@@ -113,18 +113,19 @@ cd frontend; npx tsc --noEmit; npm run build
 Use the top bar **Demo Student** dropdown (`Maya` vs `Jonas`) and **Reset Demo** button anytime to replay any path cleanly.
 
 ### Outcome 1 · Clean Mastery & Vault Wing 2 Unlock (`Path A · Hold Firm`)
-1. On **My Quest (`http://localhost:3000`)**, select **Maya (Path A · Confident)** (`65m Lead`) and click **Enter 3 Doors** on **Week 6: Priority Queues & Binary Heaps**.
-2. **Door 1 (Warmup Check):** Pick the third rule (`if right < n and arr[right] < arr[smallest]:`) and click **Check Rule**. All 3 Python checks pass and Door 2 unlocks.
+1. On **My Quest (`http://localhost:3000`)**, select **Maya (Path A · Confident)** (`65m Lead`), click **Enter 3 Doors** on **Week 6: Priority Queues & Binary Heaps**, then **Open Door 1**.
+2. **Door 1 (Warmup Check):** Click the second rule (`if right < n and arr[right] < arr[smallest]:`; the first option is pre-selected and wrong) and click **Run Python Tests**. All 3 Python checks pass; click **Enter Door 2: Catch Alex's Bug**.
 3. **Door 2 (Catch Alex's Bug):**
-   - Click buggy **Line 9** (`if right < n and arr[right] < arr[i]:`), choose `Boundary / Termination`, enter or fill a sharp explanation, and click **Submit Red Pin**.
-   - Click the **`Normal Case`** preset first (`arr=[10,5,12,14,15]`): the **Code Guardrail** proves Alex's code passed on that input and **blocks Alex from conceding** (*"Alex Is Not Convinced Yet"*).
+   - Click buggy **Line 9** (`if right < n and arr[right] < arr[i]:`), click **Fill sample answer** (or write your own reason), and click **Drop Red Pin on Line 9**.
    - Click **`Test Edge Case`** (`arr=[18,5,8,10,9]`): Python confirms Alex returns `[8,5,18,10,9]` instead of `[5,9,8,10,18]`, forcing Alex into one adversarial excuse.
    - Click **Hold Firm** with proof -> Alex patches the draft to `v2`, re-verifies in Python, and opens **Door 3**.
-4. **Door 3 (Teach Alex & Run Dreamer):** Select the min-heap invariant option, submit an explanation (or use Sample Fill), then click **Consult Dreamer**. With zero prior door mistakes, **Vault Wing 2 (Week 7: Search Trees)** unlocks immediately.
+4. **Door 3 (Teach Alex & Run Dreamer):** Select the min-heap invariant option, click **Check Explanation with Alex**, then **Run Dreamer Study Plan**. With zero door mistakes, **Vault Wing 2 (Week 7: Search Trees)** unlocks immediately.
+
+> Testing a passing input (the **`Normal Case`** preset, `arr=[10,5,12,14,15]`) shows the **Code Guardrail** blocking Alex from conceding (*"Alex Is Not Convinced Yet"*), but it is logged as a Door 2 weakness (missed failing case). Doing it in an otherwise clean run leads to Outcome 2 (Door 4).
 
 ### Outcome 2 · Single-Door Mistake -> Door 4 Alex Drill & Sycophancy Alert (`Path B`)
 1. Reset demo (`Reset Demo`). In **Week 6 Door 1**, intentionally pick a wrong option **once** (for example `if right < n and arr[right] < arr[i]:`, see the plain-English failure reason and distance drop, then pick the right rule `if right < n and arr[right] < arr[smallest]:` to pass Doors 1, 2, and 3 cleanly).
-2. In **Door 3**, click **Consult Dreamer**. Because mistakes occurred in **exactly 1 door**, Dreamer logs the permanent weakness **even though you passed** and spawns **Door 4: Hound Ambush**—a brand-new `siftUp()` bug authored by Alex targeting your boundary gap.
+2. In **Door 3**, click **Run Dreamer Study Plan**. Because mistakes occurred in **exactly 1 door**, Dreamer logs the permanent weakness **even though you passed** and spawns **Door 4: Hound Ambush**—a brand-new `siftUp()` bug authored by Alex targeting your boundary gap.
 3. Inside **Door 4**, pin **Line 3** (`while i > 1:`), break it with `[5, 8, 10, 1]`, and click **Fold to Alex** on pushback:
    - The **"Don't Give In"** sycophancy alert triggers (`sycophancy_pushback` logged), shrinking your lead ahead of the Glitch Hound.
    - Then click **Hold Firm** with proof to defeat Door 4 and unlock **Week 7**.
