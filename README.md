@@ -8,6 +8,7 @@
 > Don't ask an AI tutor for answers. Debug a stubborn AI classmate (**Alex**), prove bugs with **real Python execution**, resist peer pushback, and outrun **The Off-by-One Glitch Hound** powered by **Amazon Bedrock Nova**, **DynamoDB**, and **S3**.
 
 - **Repository URL:** `https://github.com/Mamous-03/peerquest-ai-on-campus`
+- **Pitch Presentation (required hand-in):** [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) · editable [`PeerQuest.pptx`](docs/presentation/PeerQuest.pptx) with the 3-minute script in the speaker notes
 - **Full HD Demo Video + Subtitles:** [`docs/demo/peerquest-devpost-demo.mp4`](docs/demo/peerquest-devpost-demo.mp4) ([`.srt` captions](docs/demo/peerquest-devpost-demo.srt))
 - **Level 1 Idea & 3-Min Pitch Script:** [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md)
 - **Devpost Form Copy & 3:2 Gallery:** [`docs/DEVPOST_SUBMISSION.md`](docs/DEVPOST_SUBMISSION.md) · [`docs/devpost_gallery/`](docs/devpost_gallery/)
@@ -25,13 +26,15 @@ Every required and optional item from the **Before You Hand In** checklist lives
 | **Level 1 · Idea** | Use scenario in a real moment | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#4-concrete-use-scenario-in-a-real-moment) |
 | **Level 1 · Idea** | Target user and context | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#2-target-users-and-context) |
 | **Level 1 · Idea** | How you would know if it works | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#5-expected-benefit--how-we-would-know-if-it-works) |
-| **Level 1 · Idea** | 3-minute pitch rehearsed | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#7-rehearsed-3-minute-pitch-script--slide-cues) |
+| **Level 1 · Idea** | 3-minute pitch rehearsed | [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) · [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#7-rehearsed-3-minute-pitch-script--slide-cues) |
 | **Level 2 · Coding** | Working application or prototype | `/frontend` (Next.js 15), `/backend` (FastAPI + Verifier), `/content`, [`run_demo.ps1`](run_demo.ps1) |
 | **Level 2 · Coding** | README with setup instructions and demo steps | [Setup Instructions](#setup-instructions) · [Demo Steps (3 Outcomes)](#demo-steps-multiple-distinct-outcomes) |
 | **Level 2 · Coding** | Target learner, learning goal, problem, role of the AI agent | [Below](#target-learner-learning-goal-problem--role-of-the-ai-agent) |
 | **Level 2 · Coding** | Demo of the interaction with at least two different outcomes | [3 Reproducible Outcomes Below](#demo-steps-multiple-distinct-outcomes) + [`docs/demo/peerquest-devpost-demo.mp4`](docs/demo/peerquest-devpost-demo.mp4) |
 | **Level 2 · Coding** | Testing feedback recorded | [`docs/TESTING_FEEDBACK.md`](docs/TESTING_FEEDBACK.md) |
+| **Level 2 · Coding** | Which parts are functional, mocked or simulated | [What Is Real vs. Simulated](#what-is-real-vs-simulated) |
 | **Level 2 · Optional** | Architecture diagram, screenshots, prompts overview | [Below](#architecture-diagram) · [`docs/ARCHITECTURE_AND_PROMPTS.md`](docs/ARCHITECTURE_AND_PROMPTS.md) · [`docs/screenshots/`](docs/screenshots/) |
+| **Level 3 · Bonus** | Improvement over time, multi-agent, course resources, structured outputs | [Level 3 Bonus Coverage](#level-3-bonus-coverage) |
 
 ---
 
@@ -134,6 +137,39 @@ Use the top bar **Demo Student** dropdown (`Maya` vs `Jonas`) and **Reset Demo**
    - **3-Mistake Plain-English Reveal:** Fail 3 times in any door to see the structured `Correct rule / Why it works` card so learners never get stuck.
    - **0m Glitch Hound Capture:** Drop lead distance to `0m` via repeated errors to trigger the full-screen [`MonsterCaughtModal`](frontend/components/MonsterCaughtModal.tsx) Python escape challenge; solve it to push the Hound back to `35m`.
    - **Upload Course Slides (`+ Add Week from Slides`):** Upload `content/demo_lectures/IN0007_Ch06_Suchstrukturen.pdf` (104-page TUM deck) or any `.pdf`/`.txt`/`.md` lecture file—uploaded **Week 5** unlocks immediately before open Week 6 with unique artwork, while **Week 9** stays locked behind Week 8.
+
+---
+
+## What Is Real vs. Simulated
+
+| Part | Status | Notes |
+| --- | --- | --- |
+| Python Code Verifier (`backend/verifier.py`) | **Functional** | Runs Alex's buggy code and the reference implementation on the learner's input; decides whether a bug is proven. |
+| Alex, Dreamer, Exercise Designer on Amazon Bedrock Nova | **Functional** (with AWS keys) | Live calls to `eu.amazon.nova-pro-v1:0` / `eu.amazon.nova-lite-v1:0`, OpenRouter as backup. |
+| Offline mode (no keys) | **Fallback** | Alex and Dreamer use deterministic scripted replies; all guardrails, grading and Dreamer routing still run for real. |
+| DynamoDB memory + S3 notes | **Functional** (with AWS keys) | Without keys, storage switches to in-memory automatically (data is lost on restart). |
+| Slide upload → new Vault Wing | **Functional** | `pypdf` parsing + LLM-generated Warmup/Teach puzzles; tested on the 104-page TUM `IN0007` deck. |
+| Weeks 6–8 bug code | **Pre-authored** | Alex's buggy drafts are hand-written so every bug is guaranteed to be real and testable; Alex's dialogue is generated. |
+| Demo students Maya & Jonas | **Simulated** | Seeded learner profiles to show different paths quickly. There is no login or account system yet. |
+
+---
+
+## Level 3 Bonus Coverage
+
+- **Bonus 1 · Improvement over time:** Dreamer reads persistent per-week mistake logs (kept even after passing) and picks one of three paths: unlock next wing (0 mistakes), Door 4 targeted drill (mistakes in 1 door), or "Repeat This Week" Round 2 regeneration (2+ doors). Compare Outcome 1 vs. Outcome 3 above. Logic: `backend/main.py` Dreamer routing + `backend/prompts/dreamer.md`; tested in `backend/test_dreamer_weakness.py`.
+- **Bonus 2 · Multi-agent:** Alex (peer), Dreamer (coach), Exercise Designer (author) and the deterministic Python verifier (assessor). The orchestrator (`backend/orchestrator.py`, `plan -> act -> observe`, step budget 6) passes session state between them; on conflict the verifier always wins, so an LLM can never mark a wrong answer correct.
+- **Bonus 3 · Educational resources:** Lecture `.pdf` / `.txt` / `.md` upload (10 MB cap, safe IDs) → `backend/parser.py` → S3 notes searchable via the `search_notes` tool. Unavailable AWS falls back to memory, and oversized or invalid uploads are rejected (`HTTP 413` / `422`), covered in `test_storage.py` and `test_security_and_agent.py`.
+- **Bonus 4 · Structured outputs:** Every AI reply is validated against strict Pydantic v2 schemas (`extra="forbid", strict=True`) in `backend/schemas.py` before use. Invalid JSON triggers one repair retry, then a safe fallback. Missing fields and wrong types are tested in `test_core.py` (`test_pydantic_validation_rejections`).
+
+---
+
+## Risks & Who Might Be Left Out
+
+- **Student data:** The prototype stores only a learner ID, mistake logs, agent traces and uploaded notes, in AWS `eu-central-1` (Frankfurt). A real rollout would run in a university-owned account with deletion on request.
+- **Tool down the night before an exam:** Bedrock → OpenRouter → offline mode, plus in-memory storage, so practice still works without cloud access.
+- **AI is wrong:** The LLM can never decide correctness; only the Python verifier can, and `enforce_peer_output()` locks Alex's concession to that result.
+- **Over-reliance:** The solution appears only after 3 genuine attempts in a door.
+- **Left out today:** Students without a laptop or stable internet, non-English speakers (the UI is English-only), and courses outside algorithms and data structures (the verifier covers Python algorithm tasks only).
 
 ---
 

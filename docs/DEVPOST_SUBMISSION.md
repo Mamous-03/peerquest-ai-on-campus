@@ -16,6 +16,16 @@ Use this guide to fill out every section of the **Devpost Project Submission For
 3. **Devpost Image Gallery (`Image gallery` — up to 15 images, 3:2 ratio, <= 5 MB):**  
    Upload the pre-framed `1500x1000` (exact `3:2` ratio, `250 KB – 750 KB` PNG) cards from [`docs/devpost_gallery/`](devpost_gallery/) (`00-cover-hero.png` through `11-skill-mastery-dreamer-log.png`, 12 images total).
 
+4. **Pitch deck:** add [`docs/presentation/PeerQuest.pdf`](presentation/PeerQuest.pdf) as an extra "Try it out" link (GitHub file URL) so judges can open the slides.
+
+---
+
+## 1b. `* Elevator pitch` (max 200 characters)
+
+```text
+Don't ask AI for the answer, teach it. Debug a stubborn AI classmate, prove bugs with real Python, and let Dreamer adapt your next week of lecture missions.
+```
+
 ---
 
 ## 2. `* About the project` (Copy-Paste Markdown)
