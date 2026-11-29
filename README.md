@@ -175,34 +175,99 @@ Use the top bar **Demo Student** dropdown (`Maya` vs `Jonas`) and **Reset Demo**
 
 ## Architecture Diagram
 
+PeerQuest is a game UI in front of a small agent loop. The browser never grades an answer. Every check goes to the FastAPI orchestrator, which runs real Python first and only then asks a model to speak. The model can phrase Alex's reply. It cannot decide whether Alex concedes.
+
 ```mermaid
 flowchart LR
-    UI["Next.js 15 UI (frontend/)<br/>My Quest · Doors 1-4 · Chase HUD · Agent Trace"] -->|REST JSON & Multipart PDF| API["FastAPI Orchestrator (backend/main.py)<br/>plan -> act -> observe (step_budget=6)"]
+    UI["Next.js 15 UI, frontend<br/>My Quest, Doors 1-4, Chase HUD, Agent Trace"] -->|"REST JSON and multipart PDF"| API["FastAPI orchestrator, backend/main.py<br/>plan, act, observe, step budget 6"]
 
-    subgraph ToolsGuardrails["Deterministic Verifier & Guardrails"]
-        GR["guardrails.py<br/>Injection Block · Strict CORS · Safe IDs"]
-        VER["verifier.py<br/>Real Python Exec (step_budget=64)"]
-        RAG["tools.py + parser.py<br/>RAG search_notes · pypdf Slide Extractor"]
+    subgraph ToolsGuardrails["Deterministic verifier and guardrails"]
+        GR["guardrails.py<br/>Injection block, strict CORS, safe IDs"]
+        VER["verifier.py<br/>Real Python exec, step budget 64"]
+        RAG["tools.py and parser.py<br/>search_notes and pypdf slide extractor"]
     end
 
-    subgraph Models["Amazon Bedrock Nova + Failover"]
-        PR["prompts/<br/>alex_peer · dreamer · exercise_gen"]
-        NV["Bedrock (eu-central-1)<br/>Nova Pro · Nova Lite -> OpenRouter -> Demo Fallback"]
+    subgraph Models["Amazon Bedrock Nova and failover"]
+        PR["prompts<br/>alex_peer, dreamer, exercise_gen"]
+        NV["Bedrock eu-central-1<br/>Nova Pro and Nova Lite, then OpenRouter, then demo fallback"]
         PR --> NV
     end
 
-    subgraph Cloud["Persistence (Memory Fallback Built-In)"]
+    subgraph Cloud["Persistence, memory fallback built in"]
         DDB[("DynamoDB<br/>team11-peerquest-memory")]
         S3[("Amazon S3<br/>team11-peerquest-notes")]
     end
 
     API --> ToolsGuardrails
     API --> Models
-    Models -->|enforce_peer_output()| API
+    Models -->|"enforce_peer_output locks conceded, conviction, stance"| API
     API --> Cloud
 ```
 
-Full module breakdown & prompt contracts: [`docs/ARCHITECTURE_AND_PROMPTS.md`](docs/ARCHITECTURE_AND_PROMPTS.md).
+Full module breakdown and prompt contracts: [`docs/ARCHITECTURE_AND_PROMPTS.md`](docs/ARCHITECTURE_AND_PROMPTS.md).
+
+### How to read the diagram
+
+| Box | What it owns |
+| --- | --- |
+| **Next.js UI** | My Quest map, Doors 1–4, the Glitch Hound chase HUD, slide upload, and the live Agent Trace drawer. It sends JSON for gameplay and multipart uploads for lecture PDFs. |
+| **FastAPI orchestrator** | `backend/main.py` plus `backend/orchestrator.py`. Each mission runs `plan -> act -> observe` with a step budget of 6, then writes an auditable trace. |
+| **Guardrails** | `guardrails.py` strips control characters, blocks prompt-override text, checks safe IDs (`HTTP 422`), and allowlists CORS. |
+| **Verifier** | `verifier.py` executes Alex's buggy draft and the reference solution in real Python (step budget 64). `can_peer_concede()` is true only when the student's input is valid, the reference run is valid, and the buggy draft actually fails. |
+| **Notes and slides** | `parser.py` extracts text from `.pdf`, `.txt`, and `.md` (10 MB cap). `tools.py` searches those notes when Alex cites course material. |
+| **Prompts and models** | Versioned prompts in `backend/prompts/` (`alex_peer.md`, `dreamer.md`, `exercise_gen.md`). Calls go to Amazon Bedrock Nova in `eu-central-1`, then OpenRouter, then a scripted demo fallback when no keys or the cloud call fails. Every reply must match a strict Pydantic schema. |
+| **Lock on the way back** | `enforce_peer_output()` overwrites `conceded`, `conviction_pct`, and `stance` with the verifier's decision before the reply reaches the UI. Agreeable wording cannot mark a passing input as a win. |
+| **DynamoDB and S3** | Profiles, weakness logs, Dreamer blueprints, and agent traces live in `team11-peerquest-memory`. Uploaded lectures live in `team11-peerquest-notes`. With no AWS keys, both switch to in-memory storage. |
+
+### What happens on one check
+
+1. The student pins a line or submits a test input in the UI.
+2. The API sanitizes the text and rejects prompt-injection attempts before any model call.
+3. The verifier runs the buggy draft and the reference implementation on that input.
+4. The orchestrator calls Nova (or the fallback) with the verifier result and the matching prompt. The model returns JSON for Alex's wording.
+5. `enforce_peer_output()` locks concession, conviction, and stance to the Python result. Alex yields only when `can_peer_concede()` is true.
+6. The API stores the weakness, the chase distance, and the agent trace, then returns the locked reply. The Agent Trace drawer shows the same steps.
+
+---
+
+## Product flow
+
+A study week is one Vault Wing. Prebuilt wings cover Weeks 6–8 (heaps, search trees, hashing). Uploading a lecture (`.pdf`, `.txt`, or `.md`) builds another wing: the parser extracts the slides, the exercise designer writes Warmup and Teach puzzles, and `story_art.py` paints that wing's artwork. Wings unlock in order.
+
+Inside a wing the student plays three doors, then Dreamer decides what happens next. The chase HUD is the same run seen as a race: mistakes shrink the lead ahead of the Off-by-One Glitch Hound. At `0m` the full-screen escape challenge appears, and solving it pushes the Hound back to `35m`.
+
+```mermaid
+flowchart TD
+    Open["Open My Quest and pick Maya or Jonas"] --> Wing["Enter one Vault Wing"]
+    Wing --> Door1["Door 1 Warmup: pick the safe rule and run Python tests"]
+    Door1 --> Door2["Door 2: pin the buggy line and try an input"]
+    Door2 --> Guard{"Did Python prove the bug?"}
+    Guard -->|"Input still passes"| Block["Alex stays unconvinced. Try a failing case."]
+    Block --> Door2
+    Guard -->|"Buggy output differs from the reference"| Push["Alex pushes back once"]
+    Push --> Firm{"Hold firm or fold?"}
+    Firm -->|Fold| Alert["Sycophancy alert. The lead shrinks."]
+    Alert --> Firm
+    Firm -->|"Hold firm with the proof"| Door3["Door 3: teach the idea in plain English"]
+    Door3 --> Dream{"How many doors had a mistake?"}
+    Dream -->|None| Unlock["Dreamer unlocks the next wing"]
+    Dream -->|"Exactly one"| Door4["Door 4: Alex writes a drill for that gap"]
+    Dream -->|"Two or more"| Round2["Repeat this week. Dreamer rebuilds all 3 doors."]
+    Door4 --> Unlock
+    Round2 --> Door1
+```
+
+### Door by door
+
+1. **Door 1 · Warmup.** The student picks the rule that matches the lecture (for Week 6, the min-heap child check). Python runs the checks. A wrong pick is logged, the lead drops, and the door stays closed until the safe rule passes. Three failures in a door open a plain-English card (`Correct rule` / `Why it works`) so the student is never stuck.
+2. **Door 2 · Catch Alex's bug.** Alex defends a draft with one real bug. The student drops a red pin on the bad line and runs an input. A passing input (Week 6 normal case `[10, 5, 12, 14, 15]`) leaves Alex unconvinced: the code guardrail blocks concession. A failing input (edge case `[18, 5, 8, 10, 9]`) makes Python show Alex's output against the reference. Alex offers one excuse. **Hold Firm** patches the draft and opens Door 3. **Fold** logs a sycophancy pushback and shortens the lead.
+3. **Door 3 · Teach, then Dreamer.** The student explains the idea in plain English. **Run Dreamer Study Plan** reads the mistake log, including mistakes from doors the student later passed, and picks one route:
+   - **0 door mistakes:** the next wing unlocks.
+   - **Mistakes in exactly 1 door:** Door 4 appears. Alex authors a new bug aimed at that gap (Week 6: a `siftUp` boundary). Clearing it unlocks the next wing.
+   - **Mistakes in 2 or more doors:** **Repeat This Week** rebuilds all three doors around the logged weakness (Round 2).
+4. **Progress.** `/progress` keeps skill-mastery deltas, the weakness log, Dreamer notes, and searchable lecture text. That record is what Dreamer reads on the next visit, so a passed door still counts if the student missed it on the way through.
+
+Demo students **Maya** (clean path) and **Jonas** (mistake path), plus **Reset Demo**, replay these three outcomes without a login. Step-by-step clicks are in [Demo Steps](#demo-steps-multiple-distinct-outcomes).
 
 ---
 

@@ -26,12 +26,12 @@ flowchart LR
         OR["OpenRouter Failover<br/>openai/gpt-4o-mini"]
         FB["Deterministic Demo Fallback"]
         Prompts --> Nova
-        Nova -->|on error/limit| OR
-        OR -->|on error/unset| FB
+        Nova -->|on error or limit| OR
+        OR -->|on error or unset keys| FB
     end
 
     API --> AI
-    AI -->|enforce_peer_output()| API
+    AI -->|"enforce_peer_output locks conceded, conviction, stance"| API
 
     subgraph Storage["Persistence (AWS + Automatic Memory Fallback)"]
         DDB[("Amazon DynamoDB<br/>team11-peerquest-memory<br/>Profiles, Weaknesses, Dreams, Traces")]
