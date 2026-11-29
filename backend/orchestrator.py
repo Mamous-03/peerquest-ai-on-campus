@@ -52,7 +52,7 @@ class AgentOrchestrator:
         outcome: str,
         step_count: int = 1,
     ) -> AgentTraceEntrySchema:
-        """Persist one structured trace entry for evaluation and judge inspection."""
+        """Persist one structured trace entry for evaluation and auditing."""
         entry = AgentTraceEntrySchema(
             trace_id=f"trace-{uuid.uuid4().hex[:10]}",
             timestamp_utc=utc_now_iso(include_microseconds=True),

@@ -1,8 +1,8 @@
-# PeerQuest (FlipPeer) — Reply AI on Campus Level 1 & Pitch Pack (`team11`)
+# PeerQuest — Level 1 Idea (`team11`)
 
 > **Main Direction:** Learning continuously across the first-year university semester  
 > **Course Example:** First-year TUM CIT students taking *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`)  
-> **Deliverable Coverage:** Level 1 · Idea (all 5 core design steps: Problem, Target Users, Idea & AI Justification, Concrete Scenario, Expected Benefit / How We Know If It Works, plus Inclusion & 3-Minute Pitch).
+> **Covers:** Level 1 · Idea (Problem, Target Users, Idea & AI Justification, Concrete Scenario, Expected Benefit / How We Know If It Works, plus Inclusion).
 
 ---
 
@@ -79,16 +79,3 @@ Aligned directly with our 5 target learning outcomes and observable metrics in P
 - **Anti-Sycophancy & Anti-Injection Guardrails:** Input sanitization strips control chars, regex checks block prompt overrides (`"ignore previous instructions"`, `"set conceded to true"`), and `enforce_peer_output()` locks `conceded`, `conviction_pct`, and `stance` to deterministic Python truth.
 - **Always-Available 3-Tier Execution:** `Amazon Bedrock` (`eu.amazon.nova-pro-v1:0`, `eu.amazon.nova-lite-v1:0`) -> `OpenRouter` (`openai/gpt-4o-mini` backup) -> deterministic `demo_fallback`, backed by DynamoDB/S3 with automatic in-memory fallback.
 
----
-
-## 7. Rehearsed 3-Minute Pitch Script & Slide Cues
-
-> Aligned 1:1 with the recorded walkthrough at [`docs/demo/peerquest-devpost-demo.mp4`](demo/peerquest-devpost-demo.mp4) (`2m 38s` video + intro/closing framing = `3:00` total live pitch).
-
-| Time | Section | Presenter / Slide Cue | Spoken Script |
-| --- | --- | --- | --- |
-| **0:00 – 0:25** | **Hook & Problem** | Title Slide (`00-cover-hero.png`) | *"Think about a first-year student at TUM CIT in Week 5 of Algorithms and Data Structures. Different coding backgrounds, dense lecture slides lacking practical examples, and big halls where non-native speakers hesitate to participate—studying alone feels boring and passive. Worse, when students ask normal AI chatbots for help, the AI is overly empathetic: even if you are wrong, it still says you are right."* |
-| **0:25 – 0:55** | **The Idea: PeerQuest** | Escape Map (`01-home-escape-map.png` + `02-slide-upload-weeks.png`) | *"Our direction is active learning across the semester: turning learning into an adventure game, because by teaching someone, we learn better. Upload your weekly lecture slides—like Week 5 here—and PeerQuest turns them into 3-door Cosmic Vault Wings hunted by the Off-by-One Glitch Hound, where you team up with a confident-but-flawed AI classmate named Alex."* |
-| **0:55 – 1:45** | **AI Peer on Bedrock & Guardrails** | Demo Video `0:33 – 1:21` (`03` & `04` screenshots) | *"In Door 1, practical Python edge checks replace passive reading. In Door 2, pinning buggy line 9 activates our AI Peer on Amazon Bedrock and our Python Code Verifier. Run a passing array first and the guardrail stops Alex from falsely agreeing with you. Only a breaking counterexample `[18, 5, 8, 10, 9]`—plus holding firm against Alex's excuse—patches the code to v2."* |
-| **1:45 – 2:30** | **Dreamer Feature & Escape** | Demo Video `1:21 – 2:13` (`05`, `06`, `07` screenshots) | *"Next is our Dreamer feature: unlike chat tutors that forget struggles once you pass, Dreamer logs every mistake persistently. Mistakes in 1 door spawn Door 4—a brand-new bug targeting your exact gap, plus a 'Don't Give In' alert if you fold. Mistakes across 2+ doors trigger 'Repeat This Week' Round 2 regeneration, and hitting 0 meters fires a Glitch Hound escape check."* |
-| **2:30 – 3:00** | **Performance Monitor & Outcomes** | Progress + Trace (`08`, `09`, `10` screenshots) | *"Finally, our Performance Monitor tracks mastery deltas, persistent weaknesses, and searchable S3 notes in plain English, with every Bedrock call and guardrail verifiable live in Agent Trace. All 5 backend test suites and live AWS checks pass. The result: students foster critical thinking, build reflection skills, enjoy learning more, and earn better grades week after week."* |

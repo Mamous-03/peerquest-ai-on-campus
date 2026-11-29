@@ -2,16 +2,15 @@
   <img src="frontend/public/peerquest-mark.png" width="76" height="76" alt="PeerQuest logo" />
 </p>
 
-# PeerQuest (FlipPeer) — Co-Op AI Peer-Debugging Vault Escape (`team11`)
+# PeerQuest — Co-Op AI Peer-Debugging Vault Escape (`team11`)
 
-> **Reply Student Tech Clash · AI on Campus & Devpost Submission**  
+> **Reply Student Tech Clash 2026 · AI on Campus**  
 > Don't ask an AI tutor for answers. Debug a stubborn AI classmate (**Alex**), prove bugs with **real Python execution**, resist peer pushback, and outrun **The Off-by-One Glitch Hound** powered by **Amazon Bedrock Nova**, **DynamoDB**, and **S3**.
 
 - **Repository URL:** `https://github.com/Mamous-03/peerquest-ai-on-campus`
-- **Pitch Presentation (required hand-in):** [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) · editable [`PeerQuest.pptx`](docs/presentation/PeerQuest.pptx) with the 3-minute script in the speaker notes
-- **Full HD Demo Video + Subtitles:** [`docs/demo/peerquest-devpost-demo.mp4`](docs/demo/peerquest-devpost-demo.mp4) ([`.srt` captions](docs/demo/peerquest-devpost-demo.srt))
-- **Level 1 Idea & 3-Min Pitch Script:** [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md)
-- **Devpost Form Copy & 3:2 Gallery:** [`docs/DEVPOST_SUBMISSION.md`](docs/DEVPOST_SUBMISSION.md) · [`docs/devpost_gallery/`](docs/devpost_gallery/)
+- **Presentation:** [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) (editable [`PeerQuest.pptx`](docs/presentation/PeerQuest.pptx))
+- **Demo Video + Subtitles:** [`docs/demo/peerquest-demo.mp4`](docs/demo/peerquest-demo.mp4) ([`.srt` captions](docs/demo/peerquest-demo.srt))
+- **Level 1 Idea:** [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md)
 
 ---
 
@@ -21,16 +20,16 @@ Every required and optional item from the **Before You Hand In** checklist lives
 
 | Track | Checklist Item | Where to Review |
 | --- | --- | --- |
-| **Level 1 · Idea** | Problem: what it is and who experiences it | [Target Learner & Problem](#target-learner-learning-goal-problem--role-of-the-ai-agent) · [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#1-problem-what-it-is-and-who-experiences-it) |
-| **Level 1 · Idea** | Idea: the AI solution in plain language | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#3-idea-and-ai-justification) |
-| **Level 1 · Idea** | Use scenario in a real moment | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#4-concrete-use-scenario-in-a-real-moment) |
-| **Level 1 · Idea** | Target user and context | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#2-target-users-and-context) |
-| **Level 1 · Idea** | How you would know if it works | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#5-expected-benefit--how-we-would-know-if-it-works) |
-| **Level 1 · Idea** | 3-minute pitch rehearsed | [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) · [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#7-rehearsed-3-minute-pitch-script--slide-cues) |
+| **Level 1 · Idea** | Problem: what it is and who experiences it | [Target Learner & Problem](#target-learner-learning-goal-problem--role-of-the-ai-agent) · [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md#1-problem-what-it-is-and-who-experiences-it) |
+| **Level 1 · Idea** | Idea: the AI solution in plain language | [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md#3-idea-and-ai-justification) |
+| **Level 1 · Idea** | Use scenario in a real moment | [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md#4-concrete-use-scenario-in-a-real-moment) |
+| **Level 1 · Idea** | Target user and context | [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md#2-target-users-and-context) |
+| **Level 1 · Idea** | How you would know if it works | [`docs/LEVEL1_IDEA.md`](docs/LEVEL1_IDEA.md#5-expected-benefit--how-we-would-know-if-it-works) |
+| **Level 1 · Idea** | 3-minute pitch | [`docs/presentation/PeerQuest.pdf`](docs/presentation/PeerQuest.pdf) + live demo |
 | **Level 2 · Coding** | Working application or prototype | `/frontend` (Next.js 15), `/backend` (FastAPI + Verifier), `/content`, [`run_demo.ps1`](run_demo.ps1) |
 | **Level 2 · Coding** | README with setup instructions and demo steps | [Setup Instructions](#setup-instructions) · [Demo Steps (3 Outcomes)](#demo-steps-multiple-distinct-outcomes) |
 | **Level 2 · Coding** | Target learner, learning goal, problem, role of the AI agent | [Below](#target-learner-learning-goal-problem--role-of-the-ai-agent) |
-| **Level 2 · Coding** | Demo of the interaction with at least two different outcomes | [3 Reproducible Outcomes Below](#demo-steps-multiple-distinct-outcomes) + [`docs/demo/peerquest-devpost-demo.mp4`](docs/demo/peerquest-devpost-demo.mp4) |
+| **Level 2 · Coding** | Demo of the interaction with at least two different outcomes | [3 Reproducible Outcomes Below](#demo-steps-multiple-distinct-outcomes) + [`docs/demo/peerquest-demo.mp4`](docs/demo/peerquest-demo.mp4) |
 | **Level 2 · Coding** | Testing feedback recorded | [`docs/TESTING_FEEDBACK.md`](docs/TESTING_FEEDBACK.md) |
 | **Level 2 · Coding** | Which parts are functional, mocked or simulated | [What Is Real vs. Simulated](#what-is-real-vs-simulated) |
 | **Level 2 · Optional** | Architecture diagram, screenshots, prompts overview | [Below](#architecture-diagram) · [`docs/ARCHITECTURE_AND_PROMPTS.md`](docs/ARCHITECTURE_AND_PROMPTS.md) · [`docs/screenshots/`](docs/screenshots/) |
@@ -244,6 +243,6 @@ Full module breakdown & prompt contracts: [`docs/ARCHITECTURE_AND_PROMPTS.md`](d
 │   └── test_*.py                     # 5 automated test & guardrail verification suites
 ├── frontend/                         # Next.js 15 + React 19 + TypeScript UI
 ├── content/                          # Base chapters, TUM IN0007 demo PDFs
-├── docs/                             # Level 1/2 deliverables, screenshots, 3:2 Devpost gallery, demo MP4/SRT
+├── docs/                             # Level 1/2 deliverables, presentation, screenshots, demo MP4/SRT
 └── run_demo.ps1                      # One-command local launcher (Windows PowerShell)
 ```
