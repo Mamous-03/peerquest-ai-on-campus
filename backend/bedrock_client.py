@@ -349,22 +349,26 @@ class PeerQuestBedrockClient:
         concept_tool: str,
         reason: str,
         conviction_pct: int,
+        pinned_code_line: str = "",
         demo_mode: bool = False,
     ) -> tuple[PeerResponseSchema, str, str]:
         """Generate Alex's reaction to a student's Red Pin using Nova Lite."""
+        clean_snippet = " ".join((pinned_code_line or "").strip().split())[:90]
 
         def fallback() -> PeerResponseSchema:
             if not pin_correct:
+                snippet_note = f" (`{clean_snippet}`)" if clean_snippet else ""
                 return PeerResponseSchema(
                     message=(
-                        f"Line {line_number} is valid code. Click a different line on the left "
-                        "and drop a new Red Pin to unlock Step 2 (Run Test)."
+                        f"Wait, really? Line {line_number}{snippet_note} looks totally fine to me — "
+                        "I'm pretty sure it just does what I meant. Are you sure the bug isn't "
+                        "somewhere else? Try moving your Red Pin to another line."
                     ),
                     stance="confident",
                     conviction_pct=conviction_pct,
                     conceded=False,
-                    guardrail_note="Guardrail active: wrong line pinned, concession locked.",
-                    follow_up_prompt="Click a different line and drop a new Red Pin.",
+                    guardrail_note="Guardrail active: peer defends unconfirmed pin; move Red Pin.",
+                    follow_up_prompt="Inspect another line and move your Red Pin.",
                 )
             if diagnosis_quality == "sharp":
                 return PeerResponseSchema(
@@ -394,9 +398,11 @@ class PeerQuestBedrockClient:
             "Use stance 'skeptical' and ask the student to choose or run a test input in Step 2 to prove the bug breaks the code."
             if pin_correct
             else (
-                f"Use stance 'confident'. Line {line_number} is valid code. "
-                "Do NOT ask the student to choose or run a test input yet. "
-                "Tell the student to click a different code line on the left and drop a new Red Pin first."
+                f"Use stance 'confident'. Speak like a slightly stubborn, slightly unsure CS classmate — NEVER like a teacher or grader. "
+                f"Never say 'you pinned the wrong line', 'valid code', or hint at which other line is the bug. "
+                f"Casually defend line {line_number} ({clean_snippet or 'that line'}) as looking fine to you, and suggest "
+                "maybe the issue is somewhere else so they should try moving their Red Pin to another line. "
+                "Do NOT ask the student to choose or run a test input yet."
             )
         )
         system_prompt = (
@@ -410,6 +416,7 @@ class PeerQuestBedrockClient:
             {
                 "chapter": chapter_title,
                 "pinned_line": line_number,
+                "pinned_code_line": clean_snippet,
                 "pin_correct": pin_correct,
                 "diagnosis_quality": diagnosis_quality,
                 "concept_tool": concept_tool,

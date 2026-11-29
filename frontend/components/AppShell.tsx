@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { MonsterCaughtModal } from "@/components/MonsterCaughtModal";
 import type { LearnerId } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -29,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   const monsterDistance = weeksData?.monster_distance ?? 65;
+  const monsterCaught = Boolean(weeksData?.monster_caught || monsterDistance === 0);
   const escapedVault = Boolean(weeksData?.escaped_vault);
 
   return (
@@ -74,11 +76,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="topbar-tools">
             <span
               className={`hound-pill ${
-                escapedVault ? "is-escaped" : monsterDistance <= 35 ? "is-danger" : ""
+                escapedVault
+                  ? "is-escaped"
+                  : monsterCaught || monsterDistance <= 35
+                    ? "is-danger"
+                    : ""
               }`}
               title="Distance ahead of The Off-by-One Glitch Hound"
             >
-              {escapedVault ? "Vault Escaped!" : `${monsterDistance}m Lead`}
+              {escapedVault
+                ? "Vault Escaped!"
+                : monsterCaught
+                  ? "0m · Caught!"
+                  : `${monsterDistance}m Lead`}
             </span>
 
             <select
@@ -206,6 +216,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </aside>
         </div>
       ) : null}
+      <MonsterCaughtModal />
     </div>
   );
 }

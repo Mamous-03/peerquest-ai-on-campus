@@ -79,40 +79,63 @@ export default function WeekMissionsPage() {
   return (
     <div className="stack" style={{ gap: 20 }}>
       <section className="quest-hero">
-        <header className="page-head">
-          <div>
-            <Link href="/" className="muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
-              &larr; Escape Map
-            </Link>
-            <div className="row" style={{ gap: 8, marginTop: 8 }}>
-              <span className="badge badge-green">
-                {week.vault_wing ?? `Week ${week.week_number}`}
-              </span>
-              <span className="badge">
-                {week.completed_count} / {week.total_missions} doors cleared
-              </span>
+        <div className="week-hero-split">
+          <header className="page-head" style={{ alignItems: "flex-start" }}>
+            <div>
+              <Link href="/" className="muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                &larr; Escape Map
+              </Link>
+              <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                <span className="badge badge-green">
+                  {week.vault_wing ?? `Week ${week.week_number}`}
+                </span>
+                <span className="badge">
+                  {week.completed_count} / {week.total_missions} doors cleared
+                </span>
+                {week.pending_regeneration ? (
+                  <span className="badge badge-danger" style={{ gap: 4 }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                    Regeneration Needed
+                  </span>
+                ) : null}
+              </div>
+              <h1 style={{ marginTop: 8 }}>{week.title}</h1>
+              {week.story_quest ? (
+                <p style={{ marginTop: 6, color: "#e9d5ff", fontWeight: 600 }}>
+                  {week.story_quest}
+                </p>
+              ) : null}
+              <p className="page-sub">{week.summary}</p>
             </div>
-            <h1 style={{ marginTop: 8 }}>{week.title}</h1>
-            {week.story_quest ? (
-              <p style={{ marginTop: 6, color: "#e9d5ff", fontWeight: 600 }}>
-                {week.story_quest}
-              </p>
-            ) : null}
-            <p className="page-sub">{week.summary}</p>
+          </header>
+
+          <div className="week-hero-media">
+            <img
+              src={week.story_image ?? "/story/week-6-heap-spire.png"}
+              alt={week.story_image_alt ?? week.title}
+              className="week-hero-img"
+            />
           </div>
-        </header>
+        </div>
 
         <div className="chase-hud">
           <div className="spread">
             <strong>{monsterName} Distance</strong>
             <span className={`badge ${escapedVault ? "badge-pass" : dangerChase ? "badge-danger" : "badge-green"}`}>
-              {escapedVault ? "Escaped · 100m" : `${monsterDistance}m / 100m lead`}
+              {escapedVault
+                ? "Escaped · 100m"
+                : monsterDistance === 0
+                  ? "0m · Caught!"
+                  : `${monsterDistance}m / 100m lead`}
             </span>
           </div>
           <div className="chase-track">
             <div
               className={`chase-fill ${dangerChase ? "is-danger" : ""}`}
-              style={{ width: `${Math.max(8, Math.min(100, monsterDistance))}%` }}
+              style={{ width: `${Math.max(4, Math.min(100, monsterDistance))}%` }}
             />
           </div>
         </div>
@@ -121,14 +144,34 @@ export default function WeekMissionsPage() {
       {week.weakness_focus_note || (week.week_weaknesses?.length ?? 0) > 0 ? (
         <section className="card-soft" aria-label="Dreamer weakness log summary">
           <div className="spread">
-            <strong>
-              {week.adaptation_mode === "regenerate_week"
-                ? "Dreamer Regenerated Week (Weakness Focus)"
-                : week.adaptation_mode === "add_alex_drill"
-                  ? "Dreamer Added Mission 4 Weakness Drill"
-                  : "Dreamer Logged Weaknesses"}
-            </strong>
-            {week.adaptation_mode === "regenerate_week" ? (
+            <div className="row" style={{ gap: 8 }}>
+              {week.pending_regeneration ? (
+                <span className="icon-badge-inline is-danger" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </span>
+              ) : null}
+              <strong>
+                {week.pending_regeneration
+                  ? "Dreamer Flagged This Wing for Regeneration"
+                  : week.adaptation_mode === "regenerate_week"
+                    ? "Dreamer Regenerated Week (Weakness Focus)"
+                    : week.adaptation_mode === "add_alex_drill"
+                      ? "Dreamer Added Mission 4 Weakness Drill"
+                      : "Dreamer Logged Weaknesses"}
+              </strong>
+            </div>
+            {week.pending_regeneration ? (
+              <span className="badge badge-danger" style={{ gap: 4 }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+                Round {(week.regeneration_count ?? 0) + 2} Ready
+              </span>
+            ) : week.adaptation_mode === "regenerate_week" ? (
               <span className="badge badge-danger">
                 Round {(week.regeneration_count ?? 0) + 1}
               </span>
@@ -181,6 +224,16 @@ export default function WeekMissionsPage() {
                 <span className="badge">{mission.tool_label}</span>
                 {isLocked ? (
                   <span className="badge badge-warn">Locked</span>
+                ) : mission.mission_number === 3 && week.pending_regeneration ? (
+                  <span className="badge badge-danger" style={{ gap: 4 }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                    Needs Regen
+                  </span>
+                ) : mission.auto_solved ? (
+                  <span className="badge badge-warn">Solution Shown</span>
                 ) : (
                   <span className={`badge ${mission.completed ? "badge-pass" : ""}`}>
                     {mission.completed ? "Cleared" : "Open"}

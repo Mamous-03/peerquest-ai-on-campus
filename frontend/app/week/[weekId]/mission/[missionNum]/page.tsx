@@ -88,6 +88,14 @@ export default function MissionPage() {
 
         <nav className="mission-tabs" aria-label="Week missions">
           {week.missions.map((m) => {
+            const marker =
+              m.mission_number === 3 && week.pending_regeneration
+                ? " ✕"
+                : m.auto_solved
+                  ? " ↺"
+                  : m.completed
+                    ? " ✓"
+                    : "";
             const tabText = `${m.mission_number}. ${
               m.mission_number === 1
                 ? "Warmup"
@@ -96,7 +104,7 @@ export default function MissionPage() {
                   : m.mission_number === 3
                     ? "Teach & Plan"
                     : "Weakness Drill"
-            }${m.completed ? " ✓" : ""}`;
+            }${marker}`;
 
             if (m.locked) {
               return (
@@ -110,11 +118,14 @@ export default function MissionPage() {
               );
             }
 
+            const needsRegenTab = m.mission_number === 3 && week.pending_regeneration;
             return (
               <Link
                 key={m.mission_key}
                 href={`/week/${week.week_id}/mission/${m.mission_number}`}
-                className={`mission-tab ${m.mission_number === safeNum ? "is-active" : ""}`}
+                className={`mission-tab ${m.mission_number === safeNum ? "is-active" : ""} ${
+                  needsRegenTab ? "is-regen" : ""
+                }`}
               >
                 {tabText}
               </Link>

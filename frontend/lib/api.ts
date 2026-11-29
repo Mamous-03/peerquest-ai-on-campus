@@ -92,6 +92,8 @@ export interface SimpleMission {
   summary: string;
   tool_label: string;
   completed: boolean;
+  auto_solved?: boolean;
+  mistake_count?: number;
   locked?: boolean;
   unlock_hint?: string | null;
   quest_title?: string;
@@ -114,6 +116,8 @@ export interface SimpleWeek {
   unlock_hint?: string | null;
   story_quest?: string;
   vault_wing?: string;
+  story_image?: string;
+  story_image_alt?: string;
   is_custom: boolean;
   is_custom_warmup?: boolean;
   regeneration_count?: number;
@@ -131,6 +135,32 @@ export interface SimpleWeek {
   teach_puzzle: TeachPuzzle;
 }
 
+export interface EscapeChallenge {
+  challenge_id: string;
+  week_id: string;
+  algorithm: string;
+  targeted_weakness_code: string;
+  targeted_weakness_label: string;
+  weakness_evidence: string;
+  title: string;
+  story_prompt: string;
+  code_lines: string[];
+  options: PatchConditionOption[];
+  test_descriptions: string[];
+}
+
+export interface EscapeSubmitResponse {
+  learner_id: string;
+  challenge_id: string;
+  passed: boolean;
+  escaped: boolean;
+  monster_distance: number;
+  monster_caught: boolean;
+  test_results: PatchTestCaseResult[];
+  feedback: string;
+  trace_id: string;
+}
+
 export interface WeeksOverviewResponse {
   course: string;
   learner: LearnerProfileSummary;
@@ -141,6 +171,8 @@ export interface WeeksOverviewResponse {
   storyline_title?: string;
   monster_name?: string;
   monster_distance?: number;
+  monster_caught?: boolean;
+  escape_challenge?: EscapeChallenge | null;
   escaped_vault?: boolean;
   updated_at_utc: string;
 }
@@ -152,6 +184,10 @@ export interface WarmupSubmitResponse {
   feedback: string;
   completed_missions: string[];
   monster_distance?: number;
+  monster_caught?: boolean;
+  mistake_count?: number;
+  solution_revealed?: boolean;
+  solution_summary?: string | null;
   trace_id: string;
 }
 
@@ -216,6 +252,7 @@ export interface SessionState {
   pinned_line?: number | null;
   pin_verified: boolean;
   false_positives: number;
+  mission_mistakes?: number;
   counterexample_broken: boolean;
   pushback_active: boolean;
   pushback_action?: "hold_firm" | "fold_to_peer" | "surface_guess" | null;
@@ -272,6 +309,11 @@ export interface PinResponse {
   pin_correct: boolean;
   diagnosis_quality: "sharp" | "vague" | "wrong_line";
   concept_tool_matched: boolean;
+  mistake_count?: number;
+  solution_revealed?: boolean;
+  solution_summary?: string | null;
+  monster_distance?: number;
+  monster_caught?: boolean;
   peer_response: PeerResponse;
 }
 
@@ -282,6 +324,11 @@ export interface VerifyResponse {
   pushback_triggered: boolean;
   pushback_excuse?: string | null;
   pushback_options: PushbackOption[];
+  mistake_count?: number;
+  solution_revealed?: boolean;
+  solution_summary?: string | null;
+  monster_distance?: number;
+  monster_caught?: boolean;
   peer_response: PeerResponse;
 }
 
@@ -293,6 +340,10 @@ export interface PushbackResponse {
   blind_spot_logged?: string | null;
   recheck_result?: VerifierResult | null;
   monster_distance?: number;
+  monster_caught?: boolean;
+  mistake_count?: number;
+  solution_revealed?: boolean;
+  solution_summary?: string | null;
   week_unlocked_next?: string | null;
   peer_response: PeerResponse;
 }
@@ -313,6 +364,10 @@ export interface TeachMissionResponse {
   matched_concepts: string[];
   mistakes_logged: string[];
   monster_distance?: number;
+  monster_caught?: boolean;
+  mistake_count?: number;
+  solution_revealed?: boolean;
+  solution_summary?: string | null;
   peer_response: PeerResponse;
   story_feedback: string;
 }
@@ -520,6 +575,16 @@ export function regenerateWeek(
 ) {
   return requestJson<RegenerateWeekResponse>(
     `/weeks/${encodeURIComponent(weekId)}/regenerate`,
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+
+export function submitEscapeChallenge(
+  learnerId: string,
+  payload: { challenge_id: string; selected_condition_id: string },
+) {
+  return requestJson<EscapeSubmitResponse>(
+    `/learner/${encodeURIComponent(learnerId)}/escape/submit`,
     { method: "POST", body: JSON.stringify(payload) },
   );
 }

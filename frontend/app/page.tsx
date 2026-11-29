@@ -86,29 +86,45 @@ export default function HomePage() {
                 key={week.week_id}
                 className={`card card-fill ${isLocked ? "is-locked" : ""}`}
               >
-                <div className="spread">
-                  <span className="badge">
-                    {week.vault_wing ? week.vault_wing : `Week ${week.week_number}`}
-                  </span>
-                  <div className="row" style={{ gap: 6 }}>
-                    {week.adaptation_mode === "add_alex_drill" ? (
-                      <span className="badge badge-warn">+1 Weakness Drill</span>
-                    ) : week.adaptation_mode === "regenerate_week" ? (
-                      <span className="badge badge-danger">
-                        Weakness Focus · Round {(week.regeneration_count ?? 0) + 1}
-                      </span>
-                    ) : null}
-                    {isLocked ? (
-                      <span className="badge badge-warn">Locked</span>
-                    ) : isDone ? (
-                      <span className="badge badge-pass">Cleared</span>
-                    ) : isRecommended ? (
-                      <span className="badge badge-green">Recommended</span>
-                    ) : week.is_custom ? (
-                      <span className="badge">Uploaded</span>
-                    ) : (
-                      <span className="badge">Unlocked</span>
-                    )}
+                <div className="week-art-wrap">
+                  <img
+                    src={week.story_image ?? "/story/week-6-heap-spire.png"}
+                    alt={week.story_image_alt ?? week.title}
+                    className="week-art-img"
+                  />
+                  <div className="week-art-scrim" />
+                  <div className="week-art-badges">
+                    <span className="badge">
+                      {week.vault_wing ? week.vault_wing : `Week ${week.week_number}`}
+                    </span>
+                    <div className="row" style={{ gap: 6 }}>
+                      {week.pending_regeneration ? (
+                        <span className="badge badge-danger" style={{ gap: 4 }}>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M18 6 6 18" />
+                            <path d="m6 6 12 12" />
+                          </svg>
+                          Needs Regen
+                        </span>
+                      ) : week.adaptation_mode === "add_alex_drill" ? (
+                        <span className="badge badge-warn">+1 Weakness Drill</span>
+                      ) : week.adaptation_mode === "regenerate_week" ? (
+                        <span className="badge badge-danger">
+                          Weakness Focus · Round {(week.regeneration_count ?? 0) + 1}
+                        </span>
+                      ) : null}
+                      {isLocked ? (
+                        <span className="badge badge-warn">Locked</span>
+                      ) : isDone ? (
+                        <span className="badge badge-pass">Cleared</span>
+                      ) : isRecommended ? (
+                        <span className="badge badge-green">Recommended</span>
+                      ) : week.is_custom ? (
+                        <span className="badge">Uploaded</span>
+                      ) : (
+                        <span className="badge">Unlocked</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

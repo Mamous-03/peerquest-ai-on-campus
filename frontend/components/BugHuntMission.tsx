@@ -73,6 +73,15 @@ export function BugHuntMission({
   const [revealedHints, setRevealedHints] = useState<HintStep[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [rewardOpen, setRewardOpen] = useState(false);
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null);
+  const [mistakeCount, setMistakeCount] = useState<number>(missionOverride?.mistake_count ?? week.missions[1]?.mistake_count ?? 0);
+  const [lastDistance, setLastDistance] = useState<number | undefined>(undefined);
+
+  const baselineMistakes = missionOverride?.mistake_count ?? week.missions[1]?.mistake_count ?? 0;
+
+  useEffect(() => {
+    setMistakeCount(baselineMistakes);
+  }, [week.week_id, week.chapter_id, week.regeneration_count, baselineMistakes]);
 
   const launchFresh = useCallback(async () => {
     setBooting(true);
@@ -86,6 +95,7 @@ export function BugHuntMission({
     setCustomDefense("");
     setLastWrongPinLine(null);
     setRewardOpen(false);
+    setRevealedSolution(null);
     try {
       const res = await startSession({
         learner_id: learnerId,
@@ -191,6 +201,14 @@ export function BugHuntMission({
       setSession(res.session);
       setPeerMsg(res.peer_response);
       setLastWrongPinLine(res.pin_correct ? null : selectedLine);
+      setMistakeCount(res.mistake_count ?? 0);
+      setLastDistance(res.monster_distance);
+      if (res.solution_revealed) {
+        setRevealedSolution(res.solution_summary ?? res.peer_response.message);
+        if (!res.monster_caught) {
+          setRewardOpen(true);
+        }
+      }
       await refreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Pin check failed.");
@@ -229,9 +247,17 @@ export function BugHuntMission({
       setSession(res.session);
       setVerifierResult(res.verifier_result);
       setGuardrailBlocked(res.guardrail_blocked_concession);
+      setMistakeCount(res.mistake_count ?? mistakeCount);
+      setLastDistance(res.monster_distance);
       if (res.pushback_triggered) {
         setPushbackExcuse(res.pushback_excuse ?? null);
         setPushbackOptions(res.pushback_options);
+      }
+      if (res.solution_revealed) {
+        setRevealedSolution(res.solution_summary ?? res.peer_response.message);
+        if (!res.monster_caught) {
+          setRewardOpen(true);
+        }
       }
       setPeerMsg(res.peer_response);
       await refreshAll();
@@ -256,7 +282,12 @@ export function BugHuntMission({
       setSession(res.session);
       setPushbackResp(res);
       setPeerMsg(res.peer_response);
-      if (res.room_unlocked) {
+      setMistakeCount(res.mistake_count ?? mistakeCount);
+      setLastDistance(res.monster_distance);
+      if (res.solution_revealed) {
+        setRevealedSolution(res.solution_summary ?? res.peer_response.message);
+      }
+      if ((res.room_unlocked || res.solution_revealed) && !res.monster_caught) {
         setRewardOpen(true);
       }
       await refreshAll();
@@ -386,11 +417,16 @@ export function BugHuntMission({
       <section className="card">
         <div className="spread">
           <h2>{isDrill ? "Weakness Drill Step" : "Your Step"}</h2>
-          <span
-            className={`badge ${session.conviction_pct === 0 ? "badge-pass" : "badge-warn"}`}
-          >
-            Alex Conviction: {session.conviction_pct}%
-          </span>
+          <div className="row" style={{ gap: 6 }}>
+            {mistakeCount > 0 && activeStep < 4 ? (
+              <span className="badge badge-warn">Mistakes: {mistakeCount} / 3</span>
+            ) : null}
+            <span
+              className={`badge ${session.conviction_pct === 0 ? "badge-pass" : "badge-warn"}`}
+            >
+              Alex Conviction: {session.conviction_pct}%
+            </span>
+          </div>
         </div>
 
         {(isDrill || week.adaptation_mode === "regenerate_week") && week.weakness_focus_note ? (
@@ -419,8 +455,8 @@ export function BugHuntMission({
 
         {activeStep === 1 && lastWrongPinLine !== null ? (
           <div className="alert alert-warn" role="status">
-            <strong>Line {lastWrongPinLine} is valid code.</strong> Pick another line on the left
-            and drop a new Red Pin to unlock Step 2 (Run Test).
+            <strong>Alex still thinks Line {lastWrongPinLine} looks fine.</strong> Inspect the code
+            on the left and move your Red Pin to another line to unlock Step 2.
           </div>
         ) : null}
 
@@ -648,10 +684,17 @@ export function BugHuntMission({
         {/* STEP 4: COMPLETED */}
         {activeStep === 4 ? (
           <div className="stack">
-            <div className="alert alert-pass">
-              <strong>{isDrill ? "Door 4 Weakness Drill Cleared!" : "Door 2 Cleared!"}</strong>{" "}
-              Alex updated the code and Python confirmed the fix passes.
-            </div>
+            {revealedSolution ? (
+              <div className="solution-box" style={{ textAlign: "left" }}>
+                <strong>Good Luck Next Time! (Solution Revealed After 3 Mistakes)</strong>
+                <p>{revealedSolution}</p>
+              </div>
+            ) : (
+              <div className="alert alert-pass">
+                <strong>{isDrill ? "Door 4 Weakness Drill Cleared!" : "Door 2 Cleared!"}</strong>{" "}
+                Alex updated the code and Python confirmed the fix passes.
+              </div>
+            )}
             {pushbackResp?.recheck_result ? (
               <div className="card-soft">
                 <strong>Python Re-check Passed</strong>
@@ -689,29 +732,50 @@ export function BugHuntMission({
       </div>
       <RewardOverlay
         open={rewardOpen}
-        variant={isDrill ? "week" : "mission"}
+        variant={
+          revealedSolution
+            ? "auto_advance"
+            : isDrill
+              ? "week"
+              : "mission"
+        }
         title={
-          isDrill
-            ? pushbackResp?.week_unlocked_next
-              ? "Wing Cleared · Next Wing Unlocked!"
-              : "Hound Ambush Defeated!"
-            : "Door 2 Cleared!"
+          revealedSolution
+            ? "Good Luck Next Time!"
+            : isDrill
+              ? pushbackResp?.week_unlocked_next
+                ? "Wing Cleared · Next Wing Unlocked!"
+                : "Hound Ambush Defeated!"
+              : "Door 2 Cleared!"
         }
         subtitle={
-          isDrill
-            ? pushbackResp?.week_unlocked_next
-              ? "You broke Alex's weakness bug and unlocked the next Vault Wing."
-              : "You broke Alex's weakness drill and pushed the Glitch Hound back."
-            : "You caught Alex's bug, proved it in Python, and held firm. Door 3 is now unlocked!"
+          revealedSolution
+            ? "After 3 tries, we revealed Alex's bug and unlocked the next step so you can keep moving."
+            : isDrill
+              ? pushbackResp?.week_unlocked_next
+                ? "You broke Alex's weakness bug and unlocked the next Vault Wing."
+                : "You broke Alex's weakness drill and pushed the Glitch Hound back."
+              : "You caught Alex's bug, proved it in Python, and held firm. Door 3 is now unlocked!"
         }
-        badgeText={isDrill ? "Ambush Cleared · +18m" : "Door 2 Unlocked · +18m"}
-        monsterDistance={pushbackResp?.monster_distance}
+        badgeText={
+          revealedSolution
+            ? "Solution Shown · Unlocked"
+            : isDrill
+              ? "Ambush Cleared · +18m"
+              : "Door 2 Unlocked · +18m"
+        }
+        solutionBox={revealedSolution}
+        monsterDistance={pushbackResp?.monster_distance ?? lastDistance}
         ctaLabel={
-          isDrill
-            ? pushbackResp?.week_unlocked_next
-              ? "Enter Next Vault Wing ->"
-              : "Back to Wing Overview ->"
-            : "Enter Door 3: Teach & Plan ->"
+          revealedSolution
+            ? isDrill
+              ? "Back to Wing Overview ->"
+              : "Move to Door 3 (Teach & Plan) ->"
+            : isDrill
+              ? pushbackResp?.week_unlocked_next
+                ? "Enter Next Vault Wing ->"
+                : "Back to Wing Overview ->"
+              : "Enter Door 3: Teach & Plan ->"
         }
         ctaHref={
           isDrill

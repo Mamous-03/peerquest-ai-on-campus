@@ -17,30 +17,87 @@ const CONFETTI_PIECES = [
   { left: "92%", delay: "100ms", color: "#c084fc" },
 ];
 
+export type OverlayVariant = "mission" | "week" | "regenerate" | "auto_advance";
+
+function BurstIcon({ variant }: { variant: OverlayVariant }) {
+  if (variant === "regenerate") {
+    return (
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </svg>
+    );
+  }
+  if (variant === "auto_advance") {
+    return (
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </svg>
+    );
+  }
+  if (variant === "week") {
+    return (
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5z" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
 export function RewardOverlay({
   open,
   variant,
   title,
   subtitle,
   badgeText,
+  solutionBox,
   monsterDistance,
   ctaLabel,
   ctaHref,
+  secondaryLabel,
   onCtaClick,
   onClose,
 }: {
   open: boolean;
-  variant: "mission" | "week";
+  variant: OverlayVariant;
   title: string;
   subtitle: string;
   badgeText: string;
+  solutionBox?: string | null;
   monsterDistance?: number;
   ctaLabel: string;
   ctaHref?: string;
+  secondaryLabel?: string;
   onCtaClick?: () => void;
   onClose: () => void;
 }) {
   if (!open) return null;
+
+  const showConfetti = variant === "mission" || variant === "week";
+  const cardCls =
+    variant === "regenerate"
+      ? "reward-card is-regenerate"
+      : variant === "auto_advance"
+        ? "reward-card is-advance"
+        : "reward-card";
+  const burstCls =
+    variant === "regenerate"
+      ? "reward-burst is-regenerate"
+      : variant === "auto_advance"
+        ? "reward-burst is-advance"
+        : "reward-burst";
+  const badgeCls =
+    variant === "regenerate"
+      ? "badge badge-danger"
+      : variant === "auto_advance"
+        ? "badge badge-warn"
+        : "badge badge-pass";
 
   return (
     <div
@@ -50,36 +107,47 @@ export function RewardOverlay({
       aria-label={title}
       onClick={onClose}
     >
-      <div className="reward-card" onClick={(e) => e.stopPropagation()}>
-        <div className="confetti-layer" aria-hidden="true">
-          {CONFETTI_PIECES.map((piece, idx) => (
-            <span
-              key={idx}
-              className="confetti-piece"
-              style={{
-                left: piece.left,
-                animationDelay: piece.delay,
-                background: piece.color,
-              }}
-            />
-          ))}
-        </div>
+      <div className={cardCls} onClick={(e) => e.stopPropagation()}>
+        {showConfetti ? (
+          <div className="confetti-layer" aria-hidden="true">
+            {CONFETTI_PIECES.map((piece, idx) => (
+              <span
+                key={idx}
+                className="confetti-piece"
+                style={{
+                  left: piece.left,
+                  animationDelay: piece.delay,
+                  background: piece.color,
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
 
-        <div className="reward-burst" aria-hidden="true">
-          {variant === "week" ? "★" : "✓"}
+        <div className={burstCls} aria-hidden="true">
+          <BurstIcon variant={variant} />
         </div>
 
         <div className="row" style={{ justifyContent: "center" }}>
-          <span className="badge badge-pass">{badgeText}</span>
+          <span className={badgeCls}>{badgeText}</span>
           {monsterDistance !== undefined ? (
-            <span className="badge badge-green">Glitch Hound Lead: {monsterDistance}m</span>
+            <span className={`badge ${monsterDistance === 0 ? "badge-danger" : "badge-green"}`}>
+              Glitch Hound Lead: {monsterDistance}m
+            </span>
           ) : null}
         </div>
 
         <h2>{title}</h2>
-        <p className="muted" style={{ maxWidth: "40ch" }}>
+        <p className="muted" style={{ maxWidth: "42ch" }}>
           {subtitle}
         </p>
+
+        {solutionBox ? (
+          <div className="solution-box">
+            <strong>Revealed Solution</strong>
+            <p>{solutionBox}</p>
+          </div>
+        ) : null}
 
         <div className="row" style={{ justifyContent: "center", marginTop: 6 }}>
           {ctaHref ? (
@@ -99,7 +167,7 @@ export function RewardOverlay({
             </button>
           )}
           <button type="button" className="btn btn-outline" onClick={onClose}>
-            Keep Reviewing
+            {secondaryLabel ?? "Keep Reviewing"}
           </button>
         </div>
       </div>

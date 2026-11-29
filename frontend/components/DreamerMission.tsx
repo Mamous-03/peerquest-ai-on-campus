@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { RewardOverlay } from "@/components/RewardOverlay";
+import { RewardOverlay, type OverlayVariant } from "@/components/RewardOverlay";
 import {
   regenerateWeek,
   runDreamCycle,
@@ -70,15 +70,18 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
   const [regenBusy, setRegenBusy] = useState(false);
   const [dreamResult, setDreamResult] = useState<DreamResponse | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null);
   const [rewardState, setRewardState] = useState<{
     open: boolean;
-    variant: "mission" | "week";
+    variant: OverlayVariant;
     title: string;
     subtitle: string;
     badgeText: string;
+    solutionBox?: string | null;
     monsterDistance?: number;
     ctaLabel: string;
     ctaHref?: string;
+    actionType?: "regenerate";
   } | null>(null);
 
   useEffect(() => {
@@ -87,8 +90,9 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
     setTeachResult(null);
     setDreamResult(null);
     setErrMsg(null);
+    setRevealedSolution(null);
     setRewardState(null);
-  }, [week.week_id, learnerId]);
+  }, [week.week_id, week.chapter_id, week.regeneration_count, learnerId]);
 
   useEffect(() => {
     setSelectedOptionId((prev) =>
@@ -115,7 +119,10 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         demo_mode: false,
       });
       setTeachResult(res);
-      if (res.passed) {
+      if (res.solution_revealed) {
+        setRevealedSolution(res.solution_summary ?? res.story_feedback);
+      }
+      if (res.passed && !res.monster_caught) {
         setRewardState({
           open: true,
           variant: "mission",
@@ -125,6 +132,18 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
           badgeText: "Door 3 Cleared · +12m",
           monsterDistance: res.monster_distance,
           ctaLabel: "Continue to Dreamer Plan",
+        });
+      } else if (res.solution_revealed && !res.monster_caught) {
+        setRewardState({
+          open: true,
+          variant: "auto_advance",
+          title: "Good Luck Next Time!",
+          subtitle:
+            "After 3 tries, we revealed the concept answer so you can run Dreamer Study Plan.",
+          badgeText: "Solution Shown · Step 2 Open",
+          solutionBox: res.solution_summary ?? res.story_feedback,
+          monsterDistance: res.monster_distance,
+          ctaLabel: "Run Dreamer Plan",
         });
       }
       await refreshAll();
@@ -157,7 +176,19 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
       }
       const res = await runDreamCycle({ session_id: sid, demo_mode: false });
       setDreamResult(res);
-      if (res.adaptation?.action === "none" && res.blueprint.outcome_branch === "path_a_mastery") {
+      if (res.adaptation?.action === "regenerate_week") {
+        const rnd = (res.adaptation.regenerated_round ?? 0) + 1;
+        setRewardState({
+          open: true,
+          variant: "regenerate",
+          title: "Week Needs Regeneration",
+          subtitle: res.adaptation.reason,
+          badgeText: `Regeneration Required · Round ${rnd}`,
+          monsterDistance: res.monster_distance,
+          ctaLabel: `Regenerate Week Missions (Round ${rnd}) ->`,
+          actionType: "regenerate",
+        });
+      } else if (res.adaptation?.action === "none" && res.blueprint.outcome_branch === "path_a_mastery") {
         const escaped = week.week_id === "week_8";
         const unlockedNext = res.unlocked_next_week_id;
         setRewardState({
@@ -221,7 +252,10 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
 
   const displayedWeaknesses = dreamResult?.weakness_logs ?? week.week_weaknesses ?? [];
   const adaptationAction = dreamResult?.adaptation?.action;
-  const teachCompleted = Boolean(teachResult?.passed || week.missions[2]?.completed);
+  const teachMistakes = teachResult?.mistake_count ?? week.missions[2]?.mistake_count ?? 0;
+  const teachCompleted = Boolean(
+    teachResult?.passed || teachResult?.solution_revealed || revealedSolution || week.missions[2]?.completed,
+  );
 
   return (
     <>
@@ -230,37 +264,42 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
       <section className="card">
         <div className="spread">
           <h2>1. Explain the Rule to Alex</h2>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => {
-              const preferredId = week.demo_teach_option_id;
-              const validOpt =
-                (preferredId && puzzle.options.find((o) => o.option_id === preferredId)) ||
-                puzzle.options.find(
-                  (o) =>
-                    o.option_id === "opt_pick_smallest" ||
-                    o.option_id === "opt_sift_up_root" ||
-                    o.option_id === "opt_left_ge_n" ||
-                    o.option_id === "opt_ge_left" ||
-                    o.option_id === "opt_leaf_ge" ||
-                    o.option_id === "opt_keep_mid" ||
-                    o.option_id === "opt_skip_tombstone" ||
-                    o.option_id === "opt_wrap_mod_m" ||
-                    o.option_id === "opt_range_m" ||
-                    o.option_id === "opt_le_check" ||
-                    o.option_id === "opt_ge0_shift" ||
-                    o.option_id === "opt_keep_left" ||
-                    o.option_id === "c_opt_valid",
-                ) ||
-                puzzle.options[1] ||
-                puzzle.options[0];
-              if (validOpt) setSelectedOptionId(validOpt.option_id);
-              setExplanation(sampleExplanation(week));
-            }}
-          >
-            Fill sample answer
-          </button>
+          <div className="row" style={{ gap: 6 }}>
+            {teachMistakes > 0 && !teachCompleted ? (
+              <span className="badge badge-warn">Mistakes: {teachMistakes} / 3</span>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                const preferredId = week.demo_teach_option_id;
+                const validOpt =
+                  (preferredId && puzzle.options.find((o) => o.option_id === preferredId)) ||
+                  puzzle.options.find(
+                    (o) =>
+                      o.option_id === "opt_pick_smallest" ||
+                      o.option_id === "opt_sift_up_root" ||
+                      o.option_id === "opt_left_ge_n" ||
+                      o.option_id === "opt_ge_left" ||
+                      o.option_id === "opt_leaf_ge" ||
+                      o.option_id === "opt_keep_mid" ||
+                      o.option_id === "opt_skip_tombstone" ||
+                      o.option_id === "opt_wrap_mod_m" ||
+                      o.option_id === "opt_range_m" ||
+                      o.option_id === "opt_le_check" ||
+                      o.option_id === "opt_ge0_shift" ||
+                      o.option_id === "opt_keep_left" ||
+                      o.option_id === "c_opt_valid",
+                  ) ||
+                  puzzle.options[1] ||
+                  puzzle.options[0];
+                if (validOpt) setSelectedOptionId(validOpt.option_id);
+                setExplanation(sampleExplanation(week));
+              }}
+            >
+              Fill sample answer
+            </button>
+          </div>
         </div>
 
         <div className="card-soft">
@@ -300,9 +339,16 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         </form>
 
         {teachResult ? (
-          <div className={`alert ${teachResult.passed ? "alert-pass" : "alert-warn"}`}>
-            <strong>Alex:</strong> {teachResult.peer_response.message}
-          </div>
+          revealedSolution && !teachResult.passed ? (
+            <div className="solution-box" style={{ textAlign: "left" }}>
+              <strong>Good Luck Next Time! (Solution Revealed)</strong>
+              <p>{revealedSolution}</p>
+            </div>
+          ) : (
+            <div className={`alert ${teachResult.passed ? "alert-pass" : "alert-warn"}`}>
+              <strong>Alex:</strong> {teachResult.peer_response.message}
+            </div>
+          )
         ) : null}
       </section>
 
@@ -338,15 +384,34 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
                     : "alert-pass"
               }`}
             >
-              <strong>
-                {adaptationAction === "regenerate_week"
-                  ? `Regeneration Ready (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}):`
-                  : adaptationAction === "add_alex_drill"
-                    ? "Added Mission 4 Alex Weakness Drill:"
-                    : "Next Focus:"}
-              </strong>{" "}
-              {dreamResult.blueprint.next_chapter_title}
-              <p style={{ marginTop: 4 }}>{dreamResult.blueprint.rationale}</p>
+              <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                <span className="icon-badge-inline" aria-hidden="true">
+                  {adaptationAction === "regenerate_week" ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  ) : adaptationAction === "add_alex_drill" ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="4" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  )}
+                </span>
+                <strong>
+                  {adaptationAction === "regenerate_week"
+                    ? `Regeneration Required (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}):`
+                    : adaptationAction === "add_alex_drill"
+                      ? "Added Mission 4 Alex Weakness Drill:"
+                      : "Next Focus:"}
+                </strong>{" "}
+                <span>{dreamResult.blueprint.next_chapter_title}</span>
+              </div>
+              <p style={{ marginTop: 6 }}>{dreamResult.blueprint.rationale}</p>
             </div>
 
             {displayedWeaknesses.length > 0 ? (
@@ -457,9 +522,17 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
           title={rewardState.title}
           subtitle={rewardState.subtitle}
           badgeText={rewardState.badgeText}
+          solutionBox={rewardState.solutionBox}
           monsterDistance={rewardState.monsterDistance}
           ctaLabel={rewardState.ctaLabel}
           ctaHref={rewardState.ctaHref}
+          onCtaClick={
+            rewardState.actionType === "regenerate"
+              ? () => {
+                  void handleRegenerateWeek();
+                }
+              : undefined
+          }
           onClose={() => setRewardState(null)}
         />
       ) : null}

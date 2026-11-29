@@ -315,6 +315,7 @@ class SessionStateSchema(BaseModel):
     pinned_line: Optional[int] = None
     pin_verified: bool = False
     false_positives: int = 0
+    mission_mistakes: int = Field(default=0, ge=0)
     counterexample_broken: bool = False
     pushback_active: bool = False
     pushback_action: Optional[Literal["hold_firm", "fold_to_peer", "surface_guess"]] = None
@@ -414,6 +415,11 @@ class PinResponse(BaseModel):
     pin_correct: bool
     diagnosis_quality: Literal["sharp", "vague", "wrong_line"]
     concept_tool_matched: bool
+    mistake_count: int = Field(default=0, ge=0)
+    solution_revealed: bool = False
+    solution_summary: Optional[str] = None
+    monster_distance: int = Field(default=65, ge=0, le=100)
+    monster_caught: bool = False
     peer_response: PeerResponseSchema
     ai_source: Literal["bedrock", "openrouter", "demo_fallback"]
     model_id: str
@@ -442,6 +448,11 @@ class VerifyResponse(BaseModel):
     pushback_triggered: bool
     pushback_excuse: Optional[str] = None
     pushback_options: list[PushbackOptionSchema] = Field(default_factory=list)
+    mistake_count: int = Field(default=0, ge=0)
+    solution_revealed: bool = False
+    solution_summary: Optional[str] = None
+    monster_distance: int = Field(default=65, ge=0, le=100)
+    monster_caught: bool = False
     peer_response: PeerResponseSchema
     ai_source: Literal["bedrock", "openrouter", "demo_fallback"]
     model_id: str
@@ -471,6 +482,10 @@ class PushbackResponse(BaseModel):
     blind_spot_logged: Optional[str] = None
     recheck_result: Optional[VerifierResultSchema] = None
     monster_distance: int = Field(default=65, ge=0, le=100)
+    monster_caught: bool = False
+    mistake_count: int = Field(default=0, ge=0)
+    solution_revealed: bool = False
+    solution_summary: Optional[str] = None
     week_unlocked_next: Optional[str] = None
     peer_response: PeerResponseSchema
     ai_source: Literal["bedrock", "openrouter", "demo_fallback"]
@@ -959,6 +974,10 @@ class TeachMissionResponse(BaseModel):
     matched_concepts: list[str]
     mistakes_logged: list[str]
     monster_distance: int = Field(ge=0, le=100)
+    monster_caught: bool = False
+    mistake_count: int = Field(default=0, ge=0)
+    solution_revealed: bool = False
+    solution_summary: Optional[str] = None
     unlocked_missions: list[str]
     completed_missions: list[str]
     next_mission_id: Optional[str] = None
@@ -1101,6 +1120,49 @@ LearnerRoadmapResponse.model_rebuild()
 # ---------------------------------------------------------------------------
 
 
+class EscapeChallengeSchema(BaseModel):
+    """Weakness-targeted escape puzzle shown when Glitch Hound distance reaches 0m."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    challenge_id: str = Field(min_length=1, max_length=80)
+    week_id: str = Field(min_length=1, max_length=64)
+    algorithm: str = Field(min_length=1, max_length=64)
+    targeted_weakness_code: str = Field(min_length=1, max_length=64)
+    targeted_weakness_label: str = Field(min_length=2, max_length=120)
+    weakness_evidence: str = Field(min_length=3, max_length=300)
+    title: str = Field(min_length=3, max_length=120)
+    story_prompt: str = Field(min_length=5, max_length=360)
+    code_lines: list[str] = Field(min_length=1, max_length=16)
+    options: list[PatchConditionOptionSchema] = Field(min_length=2, max_length=4)
+    test_descriptions: list[str] = Field(min_length=1, max_length=6)
+
+
+class EscapeSubmitRequest(BaseModel):
+    """Submission to break free from the Glitch Hound at 0m."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    challenge_id: str = Field(min_length=1, max_length=80)
+    selected_condition_id: str = Field(min_length=1, max_length=64)
+
+
+class EscapeSubmitResponse(BaseModel):
+    """Deterministic Python grading result for a 0m Monster Capture escape check."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    learner_id: str
+    challenge_id: str
+    passed: bool
+    escaped: bool
+    monster_distance: int = Field(ge=0, le=100)
+    monster_caught: bool
+    test_results: list[PatchTestCaseResult]
+    feedback: str
+    trace_id: str
+
+
 class SimpleMissionSchema(BaseModel):
     """One simplified mission card inside a 3-mission or 4-mission adaptive course week."""
 
@@ -1113,6 +1175,8 @@ class SimpleMissionSchema(BaseModel):
     summary: str = Field(min_length=4, max_length=240)
     tool_label: str = Field(min_length=2, max_length=64)
     completed: bool
+    auto_solved: bool = False
+    mistake_count: int = Field(default=0, ge=0)
     locked: bool = False
     unlock_hint: Optional[str] = None
     quest_title: str = ""
@@ -1139,6 +1203,8 @@ class SimpleWeekSchema(BaseModel):
     unlock_hint: Optional[str] = None
     story_quest: str = ""
     vault_wing: str = ""
+    story_image: str = "/story/week-6-heap-spire.png"
+    story_image_alt: str = "Glitch Vault wing scene"
     is_custom: bool = False
     is_custom_warmup: bool = False
     regeneration_count: int = Field(default=0, ge=0)
@@ -1170,6 +1236,8 @@ class WeeksOverviewResponse(BaseModel):
     storyline_title: str = "Escape the Glitch Vault"
     monster_name: str = "The Off-by-One Glitch Hound"
     monster_distance: int = Field(default=65, ge=0, le=100)
+    monster_caught: bool = False
+    escape_challenge: Optional[EscapeChallengeSchema] = None
     escaped_vault: bool = False
     updated_at_utc: str = Field(min_length=10, max_length=64)
 
@@ -1194,6 +1262,10 @@ class WarmupSubmitResponse(BaseModel):
     feedback: str
     completed_missions: list[str]
     monster_distance: int = Field(default=65, ge=0, le=100)
+    monster_caught: bool = False
+    mistake_count: int = Field(default=0, ge=0)
+    solution_revealed: bool = False
+    solution_summary: Optional[str] = None
     trace_id: str
 
 

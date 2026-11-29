@@ -30,6 +30,9 @@ from backend.schemas import (
     DreamRequest,
     DreamResponse,
     DreamerFlawChoiceSchema,
+    EscapeChallengeSchema,
+    EscapeSubmitRequest,
+    EscapeSubmitResponse,
     GeneratedChapterRecordSchema,
     GeneratedChaptersListResponse,
     HealthResponse,
@@ -1495,17 +1498,22 @@ def _persist_session(record: SessionRecord) -> None:
 
 
 def _clamp_monster_distance(value: int) -> int:
-    """Keep monster distance within [10, 100] unless the vault is fully escaped."""
-    return max(10, min(100, int(value)))
+    """Keep monster distance within [0, 100]."""
+    return max(0, min(100, int(value)))
 
 
 def _ensure_mission_fields(learner_profile: dict[str, Any]) -> None:
     """Backfill 4-mission MVP and week-scoped progress fields on learner profiles."""
     learner_profile.setdefault("monster_distance", 65)
+    learner_profile.setdefault("monster_caught", False)
+    learner_profile.setdefault("escape_challenge", None)
+    learner_profile.setdefault("escape_attempts", 0)
     if not learner_profile.get("unlocked_missions"):
         learner_profile["unlocked_missions"] = ["mission_1_trace"]
     learner_profile.setdefault("completed_missions", [])
     learner_profile.setdefault("mission_mistakes", [])
+    learner_profile.setdefault("mission_mistake_counts", {})
+    learner_profile.setdefault("week_auto_solved", {})
     learner_profile.setdefault("escaped_vault", False)
     learner_profile.setdefault("boss_chapter_id", None)
     learner_profile.setdefault("week_progress", {})
@@ -1515,6 +1523,123 @@ def _ensure_mission_fields(learner_profile: dict[str, Any]) -> None:
     learner_profile["unlocked_weeks"] = unlocked_weeks
     learner_profile.setdefault("weakness_logs", [])
     learner_profile.setdefault("week_adaptations", {})
+
+
+def _increment_mission_mistake(
+    learner_profile: dict[str, Any], week_id: str, mission_key: str
+) -> int:
+    """Increment per-mission attempt mistake count and return the new count."""
+    _ensure_mission_fields(learner_profile)
+    counts = dict(learner_profile.get("mission_mistake_counts") or {})
+    wk_counts = dict(counts.get(week_id) or {})
+    new_count = int(wk_counts.get(mission_key, 0)) + 1
+    wk_counts[mission_key] = new_count
+    counts[week_id] = wk_counts
+    learner_profile["mission_mistake_counts"] = counts
+    return new_count
+
+
+def _reset_mission_mistake(
+    learner_profile: dict[str, Any], week_id: str, mission_key: str
+) -> None:
+    """Reset per-mission attempt mistake count after passing or revealing solution."""
+    _ensure_mission_fields(learner_profile)
+    counts = dict(learner_profile.get("mission_mistake_counts") or {})
+    wk_counts = dict(counts.get(week_id) or {})
+    wk_counts[mission_key] = 0
+    counts[week_id] = wk_counts
+    learner_profile["mission_mistake_counts"] = counts
+
+
+def _mark_mission_auto_solved(
+    learner_profile: dict[str, Any], week_id: str, mission_key: str
+) -> list[str]:
+    """Unlock next mission by marking a 3-mistake mission as auto-solved while preserving weakness logs."""
+    _ensure_mission_fields(learner_profile)
+    raw_map = dict(learner_profile.get("week_progress") or {})
+    done = list(raw_map.get(week_id) or [])
+    if mission_key not in done:
+        done.append(mission_key)
+    raw_map[week_id] = done
+    learner_profile["week_progress"] = raw_map
+
+    auto_map = dict(learner_profile.get("week_auto_solved") or {})
+    auto_list = list(auto_map.get(week_id) or [])
+    if mission_key not in auto_list:
+        auto_list.append(mission_key)
+    auto_map[week_id] = auto_list
+    learner_profile["week_auto_solved"] = auto_map
+    return done
+
+
+def _clear_mission_auto_solved(
+    learner_profile: dict[str, Any], week_id: str, mission_key: str
+) -> None:
+    """Remove a mission from week_auto_solved when the learner solves it cleanly."""
+    _ensure_mission_fields(learner_profile)
+    auto_map = dict(learner_profile.get("week_auto_solved") or {})
+    auto_list = [k for k in (auto_map.get(week_id) or []) if k != mission_key]
+    auto_map[week_id] = auto_list
+    learner_profile["week_auto_solved"] = auto_map
+
+
+def _build_warmup_solution_summary(
+    algorithm: str, custom_warmup: Optional[Any] = None
+) -> str:
+    """Build concise Warmup solution explanation shown after 3 mistakes."""
+    if custom_warmup is not None:
+        correct_opt = next(
+            (o for o in custom_warmup.options if o.condition_id == custom_warmup.correct_option_id),
+            None,
+        )
+        code_txt = correct_opt.code if correct_opt else custom_warmup.correct_option_id
+        note = custom_warmup.checks[0].pass_note if custom_warmup.checks else "Matches slide boundary rule."
+        return f"Solution: `{code_txt}` — {note}"
+    spec = _patch_spec(algorithm)
+    correct_opt = next(
+        (o for o in spec["conditions"] if o.condition_id == spec["correct_condition"]),
+        None,
+    )
+    code_txt = correct_opt.code if correct_opt else str(spec["correct_condition"])
+    return f"Solution: `{code_txt}` — {spec['prompt']}"
+
+
+def _build_bughunt_solution_summary(chapter: dict[str, Any]) -> str:
+    """Build concise Bug Hunt solution summary shown ONLY after 3 mistakes."""
+    bug_line = int(chapter["bug_line"])
+    fixed_line = str(chapter["fixed_line_text"]).strip()
+    break_preset = next(
+        (p for p in chapter.get("presets", []) if p.get("expected_to_break")),
+        None,
+    )
+    preset_txt = (
+        f" Breaking case: {break_preset['label']}."
+        if break_preset and break_preset.get("label")
+        else ""
+    )
+    reason_txt = str(chapter.get("quick_reasons", {}).get("strong") or chapter.get("goal") or "")
+    return f"Line {bug_line}: `{fixed_line}`.{preset_txt} {reason_txt}".strip()
+
+
+def _build_teach_solution_summary(
+    algorithm: str, custom_teach: Optional[Any] = None
+) -> str:
+    """Build concise Teach solution summary shown after 3 mistakes."""
+    if custom_teach is not None:
+        correct_opt = next(
+            (o for o in custom_teach.options if o.option_id == custom_teach.correct_option_id),
+            None,
+        )
+        opt_label = correct_opt.label if correct_opt else custom_teach.correct_option_id
+        return f"Solution: {opt_label} — {custom_teach.sample_explanation}"
+    spec = _teach_spec(algorithm)
+    correct_opt = next(
+        (o for o in spec["options"] if o.option_id == spec["correct_option"]),
+        None,
+    )
+    opt_label = correct_opt.label if correct_opt else str(spec["correct_option"])
+    sample = _TEACH_SAMPLES.get(algorithm, _TEACH_SAMPLES["binary_search"])
+    return f"Solution: {opt_label} — {sample}"
 
 
 def _next_base_week_id(week_id: str) -> Optional[str]:
@@ -1604,7 +1729,136 @@ WEAKNESS_VARIANTS_BY_ALGO: dict[str, dict[str, tuple[str, str]]] = {
         "boundary": ("chapter_week8_drill_steps", "hash_linear_probing_steps"),
         "invariant": ("chapter_week8_drill_wrap", "hash_linear_probing_wrap"),
     },
+    "binary_search": {
+        "boundary": ("chapter_2a_insertion_sort", "insertion_sort"),
+        "invariant": ("chapter_2b_pushback_drill", "binary_search_first_occurrence"),
+    },
+    "insertion_sort": {
+        "boundary": ("chapter_1_binary_search", "binary_search"),
+        "invariant": ("chapter_2b_pushback_drill", "binary_search_first_occurrence"),
+    },
+    "binary_search_first_occurrence": {
+        "boundary": ("chapter_1_binary_search", "binary_search"),
+        "invariant": ("chapter_2a_insertion_sort", "insertion_sort"),
+    },
 }
+
+_THREE_WORD_SUMMARIES: dict[str, str] = {
+    "min_heap_sift_down": "Fix heap order",
+    "min_heap_sift_up": "Fix root boundary",
+    "min_heap_leaf_bound": "Check last leaf",
+    "bst_locate": "Split search trees",
+    "bst_locate_leaf": "Check exact leaf",
+    "bst_locate_split": "Keep split mid",
+    "hash_linear_probing": "Skip deleted slots",
+    "hash_linear_probing_wrap": "Wrap hash index",
+    "hash_linear_probing_steps": "Scan all slots",
+    "insertion_sort": "Shift to zero",
+    "binary_search_first_occurrence": "Find first match",
+    "binary_search": "Check single item",
+}
+
+
+def _story_image_for_week(
+    week_id: str, algorithm: str, topic: str = "", title: str = ""
+) -> tuple[str, str]:
+    """Select cohesive cosmic Vault artwork matching each wing or uploaded topic."""
+    if week_id == "week_6" or "heap" in algorithm:
+        return "/story/week-6-heap-spire.png", "Heap Spire dark-violet crystal tower"
+    if week_id == "week_7" or "bst" in algorithm or "tree" in topic.lower() or "avl" in title.lower():
+        return "/story/week-7-tree-sanctum.png", "Search Tree Sanctum branching portals"
+    if week_id == "week_8" or "hash" in algorithm or "hash" in topic.lower():
+        return "/story/week-8-hash-tunnel.png", "Hash Tunnel Exit glowing slots"
+    combined = f"{topic} {title}".lower()
+    if any(kw in combined for kw in ("graph", "dp", "dynamic", "shortest", "path", "maze", "recur")):
+        return "/story/bonus-cyber-labyrinth.png", "Cyber Labyrinth neon prism corridors"
+    return "/story/bonus-archive-vault.png", "Cosmic Algorithm Archive Vault"
+
+
+def _build_escape_challenge(
+    learner_profile: dict[str, Any], fallback_week_id: str = "week_6"
+) -> dict[str, Any]:
+    """Generate a targeted Python escape check from the learner's top logged weaknesses."""
+    _ensure_mission_fields(learner_profile)
+    all_logs = [dict(item) for item in (learner_profile.get("weakness_logs") or [])]
+    all_logs.sort(
+        key=lambda item: (
+            int(item.get("cycle_count", 0)),
+            int(item.get("count", 0)),
+            str(item.get("last_seen_utc", "")),
+        ),
+        reverse=True,
+    )
+    top = all_logs[0] if all_logs else None
+    wk_id = str(top.get("week_id") or fallback_week_id) if top else (fallback_week_id or "week_6")
+    top_code = str(top.get("weakness_code") or "warmup_rule_error") if top else "warmup_rule_error"
+    top_label = (
+        str(top.get("label") or WEAKNESS_LABELS.get(top_code, "Boundary Check"))
+        if top
+        else WEAKNESS_LABELS["warmup_rule_error"]
+    )
+    evidence = (
+        f"{top['count']}x mistake(s) in {wk_id.replace('_', ' ').title()}: {top.get('last_detail', top_label)}"
+        if top
+        else "The Glitch Hound closed to 0m. Prove one core boundary rule in Python to break free."
+    )[:295]
+
+    base_algo = _base_algorithm_for_week(wk_id)
+    rotation = int(learner_profile.get("escape_attempts", 0))
+    _, variant_algo = _select_weakness_variant(base_algo, top_code, rotation_index=rotation)
+    _, code_lines, options, test_descs = _warmup_snippet_for_algorithm(variant_algo)
+
+    if top_code == "sycophancy_pushback":
+        story_prompt = (
+            f"The Glitch Hound trapped you using Alex's false excuse ({top_label}). "
+            "Reject the shortcut and pick the exact Python rule that passes all checks."
+        )
+    elif top_code == "wrong_line_pin":
+        story_prompt = (
+            f"The Glitch Hound cornered you while you searched for a bug ({top_label}). "
+            "Spot the exact missing boundary guard below to escape!"
+        )
+    elif top_code in ("concept_misconception", "incomplete_explanation"):
+        story_prompt = (
+            f"The Glitch Hound blocked the vault exit on {top_label}. "
+            "Pick the true invariant rule in Python to break free."
+        )
+    else:
+        story_prompt = (
+            f"The Glitch Hound caught up to 0m! Clear this targeted challenge on {top_label} "
+            "to push it back to 35m and continue escaping."
+        )
+
+    challenge = EscapeChallengeSchema(
+        challenge_id=f"esc-{uuid.uuid4().hex[:8]}",
+        week_id=wk_id,
+        algorithm=variant_algo,
+        targeted_weakness_code=top_code,
+        targeted_weakness_label=top_label,
+        weakness_evidence=evidence,
+        title="Glitch Hound Ambush · Break Free!",
+        story_prompt=story_prompt[:355],
+        code_lines=code_lines,
+        options=options,
+        test_descriptions=test_descs,
+    )
+    return challenge.model_dump()
+
+
+def _adjust_monster_distance(
+    learner_profile: dict[str, Any], delta: int, *, fallback_week_id: str = "week_6"
+) -> int:
+    """Update monster_distance in [0, 100] and trigger 0m capture challenge if caught."""
+    _ensure_mission_fields(learner_profile)
+    new_dist = _clamp_monster_distance(int(learner_profile.get("monster_distance", 65)) + delta)
+    learner_profile["monster_distance"] = new_dist
+    if new_dist == 0 and not bool(learner_profile.get("escaped_vault", False)):
+        learner_profile["monster_caught"] = True
+        if not learner_profile.get("escape_challenge"):
+            learner_profile["escape_challenge"] = _build_escape_challenge(
+                learner_profile, fallback_week_id=fallback_week_id
+            )
+    return new_dist
 
 _INVARIANT_WEAKNESS_CODES = {
     "vague_root_diagnosis",
@@ -1946,9 +2200,7 @@ def _record_mission_mistake(
     if clean and clean not in mistakes:
         mistakes.append(clean)
     learner_profile["mission_mistakes"] = mistakes[-20:]
-    learner_profile["monster_distance"] = _clamp_monster_distance(
-        int(learner_profile.get("monster_distance", 65)) + distance_delta
-    )
+    _adjust_monster_distance(learner_profile, distance_delta)
 
 
 def _mark_mission_unlocked(learner_profile: dict[str, Any], mission_id: str) -> None:
@@ -2235,18 +2487,20 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
 
     public_chapter = _to_public_chapter(chapter)
     alex_message = chapter["alex_intro"]
+    top_evidence = str(adapt.get("targeted_weakness_evidence") or "").strip()
     if resolved_mission_key == "m4_drill" and adapt:
         w_label = str(adapt.get("targeted_weakness_label") or "logged weakness")
         m_count = int(adapt.get("total_mistakes_considered", 1))
+        evidence_note = f" ({top_evidence})" if top_evidence else ""
         alex_message = (
-            f"Dreamer added this Mission 4 drill after {m_count} logged mistake(s) in {w_label}. "
+            f"Dreamer added this Mission 4 drill after {m_count} logged mistake(s) in {w_label}{evidence_note}. "
             f"{chapter['alex_intro']}"
         )
         base_brief = public_chapter.mission_brief or public_chapter.goal
         public_chapter = public_chapter.model_copy(
             update={
                 "mission_brief": (
-                    f"Targeted Weakness Drill ({w_label}, {m_count} logged mistake(s)): {base_brief}"
+                    f"Targeted Weakness Drill ({w_label}, {m_count} logged mistake(s){evidence_note}): {base_brief}"
                 )
             }
         )
@@ -2256,8 +2510,17 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
     ):
         w_label = str(adapt.get("targeted_weakness_label") or "logged weaknesses")
         rnd = int(adapt.get("regeneration_count", 1)) + 1
+        evidence_note = f" ({top_evidence})" if top_evidence else ""
         alex_message = (
-            f"Regenerated Week (Round {rnd}, focus: {w_label}). {chapter['alex_intro']}"
+            f"Regenerated Week (Round {rnd}, focus: {w_label}{evidence_note}). {chapter['alex_intro']}"
+        )
+        base_brief = public_chapter.mission_brief or public_chapter.goal
+        public_chapter = public_chapter.model_copy(
+            update={
+                "mission_brief": (
+                    f"Regenerated Round {rnd} targeting {w_label}{evidence_note}: {base_brief}"
+                )
+            }
         )
 
     return StartSessionResponse(
@@ -2314,6 +2577,18 @@ def submit_pin(req: PinRequest) -> PinResponse:
     pin_correct = req.line_number == chapter["bug_line"]
     target_week_id = record.week_id or _week_id_for_chapter(record.chapter_id)
     target_mission_key = record.mission_key or "m2"
+    pinned_code_line = str(chapter["code_lines"][req.line_number - 1]).strip()
+
+    profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
+    learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
+    _ensure_mission_fields(learner_profile)
+    mistake_count = int(
+        ((learner_profile.get("mission_mistake_counts") or {}).get(target_week_id) or {}).get(
+            target_mission_key, 0
+        )
+    )
+    solution_revealed = False
+    solution_summary: Optional[str] = None
 
     if not pin_correct:
         state.false_positives += 1
@@ -2333,37 +2608,83 @@ def submit_pin(req: PinRequest) -> PinResponse:
             concept_tool=req.concept_tool,
             reason=reason_clean,
             conviction_pct=90,
+            pinned_code_line=pinned_code_line,
             demo_mode=req.demo_mode,
         )
         # Guardrail: Alex cannot concede on an unverified wrong line.
         peer_response = peer_response.model_copy(
             update={"conceded": False, "conviction_pct": 90, "stance": "confident"}
         )
-        step_log = _append_step_log(
-            record,
-            event_type="FALSE_POSITIVE_PIN",
-            summary=f"Pinned valid line {req.line_number} with tag '{req.concept_tool}'.",
-            guardrail_enforced=True,
-            details={"line_number": req.line_number, "false_positives": state.false_positives},
-        )
-        _persist_session(record)
-        profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
-        learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
         learner_profile["total_false_positives"] = (
             int(learner_profile.get("total_false_positives", 0)) + 1
-        )
-        _record_mission_mistake(
-            learner_profile,
-            f"Mission 3 Teach Alex: false-positive pin on valid line {req.line_number} ({req.concept_tool}).",
-            distance_delta=-8,
         )
         _record_weakness_mistake(
             learner_profile,
             week_id=target_week_id,
             mission_key=target_mission_key,
             weakness_code="wrong_line_pin",
-            detail=f"Pinned valid line {req.line_number} ({req.concept_tool}) instead of the buggy line.",
+            detail=f"Pinned line {req.line_number} ({req.concept_tool}) instead of the buggy line.",
         )
+        _adjust_monster_distance(learner_profile, -12, fallback_week_id=target_week_id)
+        _record_mission_mistake(
+            learner_profile,
+            f"Mission 3 Teach Alex: false-positive pin on line {req.line_number} ({req.concept_tool}).",
+            distance_delta=0,
+        )
+        mistake_count = _increment_mission_mistake(
+            learner_profile, target_week_id, target_mission_key
+        )
+        state.mission_mistakes = mistake_count
+        if mistake_count >= 3:
+            solution_revealed = True
+            solution_summary = _build_bughunt_solution_summary(chapter)
+            state.pinned_line = int(chapter["bug_line"])
+            state.pin_verified = True
+            state.code_fixed = True
+            state.room_unlocked = True
+            state.flaw_resolved = False
+            state.pushback_active = False
+            state.step_stage = 5
+            state.code_lines[chapter["bug_line"] - 1] = chapter["fixed_line_text"]
+            _mark_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
+            _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
+            if target_mission_key == "m4_drill":
+                adaptations = dict(learner_profile.get("week_adaptations") or {})
+                cur_adapt = dict(adaptations.get(target_week_id) or {})
+                cur_adapt["drill_completed"] = True
+                cur_adapt["pending_regeneration"] = True
+                if not cur_adapt.get("pending_regen_chapter_id"):
+                    base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=chapter.get("algorithm", "min_heap_sift_down"))
+                    top_code = str(cur_adapt.get("targeted_weakness_code") or "wrong_line_pin")
+                    new_rnd = int(cur_adapt.get("regeneration_count", 0)) + 1
+                    r_cid, r_algo = _select_weakness_variant(base_algo, top_code, rotation_index=new_rnd - 1)
+                    cur_adapt["pending_regen_chapter_id"] = r_cid
+                    cur_adapt["pending_regen_algorithm"] = r_algo
+                    cur_adapt["pending_regen_round"] = new_rnd
+                adaptations[target_week_id] = cur_adapt
+                learner_profile["week_adaptations"] = adaptations
+            peer_response = peer_response.model_copy(
+                update={
+                    "message": f"Looks like we hit 3 tries — here is the bug fix! {solution_summary}",
+                    "follow_up_prompt": "Good luck next time! Continue to the next door.",
+                }
+            )
+            step_log = _append_step_log(
+                record,
+                event_type="SOLUTION_REVEALED_AUTO_ADVANCE",
+                summary=f"Revealed Bug Hunt solution after 3 mistakes on {target_week_id}/{target_mission_key}.",
+                guardrail_enforced=True,
+                details={"line_number": req.line_number, "mistake_count": mistake_count},
+            )
+        else:
+            step_log = _append_step_log(
+                record,
+                event_type="FALSE_POSITIVE_PIN",
+                summary=f"Pinned line {req.line_number} with tag '{req.concept_tool}'.",
+                guardrail_enforced=True,
+                details={"line_number": req.line_number, "false_positives": state.false_positives},
+            )
+        _persist_session(record)
         STORE.save_learner_profile(learner_profile)
     else:
         state.pin_verified = True
@@ -2405,6 +2726,7 @@ def submit_pin(req: PinRequest) -> PinResponse:
             concept_tool=req.concept_tool,
             reason=reason_clean,
             conviction_pct=80,
+            pinned_code_line=pinned_code_line,
             demo_mode=req.demo_mode,
         )
         # Guardrail: Alex demands a deterministic counterexample before lowering conviction further.
@@ -2425,10 +2747,7 @@ def submit_pin(req: PinRequest) -> PinResponse:
                 "concept_tool_matched": concept_tool_matched,
             },
         )
-        _persist_session(record)
         if diagnosis_quality == "vague":
-            profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
-            learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
             _record_weakness_mistake(
                 learner_profile,
                 week_id=target_week_id,
@@ -2436,16 +2755,20 @@ def submit_pin(req: PinRequest) -> PinResponse:
                 weakness_code="vague_root_diagnosis",
                 detail=f"Pinned line {req.line_number} with vague diagnosis under '{req.concept_tool}'.",
             )
-            learner_profile["monster_distance"] = _clamp_monster_distance(
-                int(learner_profile.get("monster_distance", 65)) - 4
-            )
+            _adjust_monster_distance(learner_profile, -6, fallback_week_id=target_week_id)
             STORE.save_learner_profile(learner_profile)
+        _persist_session(record)
 
     return PinResponse(
         session=state,
         pin_correct=pin_correct,
         diagnosis_quality=diagnosis_quality,
         concept_tool_matched=concept_tool_matched,
+        mistake_count=mistake_count,
+        solution_revealed=solution_revealed,
+        solution_summary=solution_summary,
+        monster_distance=int(learner_profile.get("monster_distance", 65)),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
         peer_response=peer_response,
         ai_source=ai_source,  # type: ignore[arg-type]
         model_id=model_id,
@@ -2489,19 +2812,19 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
 
     target_week_id = record.week_id or _week_id_for_chapter(record.chapter_id)
     target_mission_key = record.mission_key or "m2"
+    profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
+    learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
+    _ensure_mission_fields(learner_profile)
+    mistake_count = int(
+        ((learner_profile.get("mission_mistake_counts") or {}).get(target_week_id) or {}).get(
+            target_mission_key, 0
+        )
+    )
 
     if not verifier_result.valid_input:
-        step_log = _append_step_log(
-            record,
-            event_type="VERIFIER_INPUT_ERROR",
-            summary=verifier_result.error or "Invalid verifier input.",
-            guardrail_enforced=True,
-            details={"array": req.array, "target": req.target},
-        )
-        _persist_session(record)
+        solution_revealed = False
+        solution_summary: Optional[str] = None
         if not state.code_fixed:
-            profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
-            learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
             _record_weakness_mistake(
                 learner_profile,
                 week_id=target_week_id,
@@ -2509,17 +2832,65 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
                 weakness_code="counterexample_miss",
                 detail=verifier_result.error or "Submitted invalid verifier input.",
             )
-            learner_profile["monster_distance"] = _clamp_monster_distance(
-                int(learner_profile.get("monster_distance", 65)) - 5
+            _adjust_monster_distance(learner_profile, -10, fallback_week_id=target_week_id)
+            mistake_count = _increment_mission_mistake(
+                learner_profile, target_week_id, target_mission_key
             )
+            state.mission_mistakes = mistake_count
+            if mistake_count >= 3:
+                solution_revealed = True
+                solution_summary = _build_bughunt_solution_summary(chapter)
+                state.pinned_line = int(chapter["bug_line"])
+                state.code_fixed = True
+                state.room_unlocked = True
+                state.flaw_resolved = False
+                state.pushback_active = False
+                state.step_stage = 5
+                state.code_lines[chapter["bug_line"] - 1] = chapter["fixed_line_text"]
+                _mark_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
+                _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
+                if target_mission_key == "m4_drill":
+                    adaptations = dict(learner_profile.get("week_adaptations") or {})
+                    cur_adapt = dict(adaptations.get(target_week_id) or {})
+                    cur_adapt["drill_completed"] = True
+                    cur_adapt["pending_regeneration"] = True
+                    if not cur_adapt.get("pending_regen_chapter_id"):
+                        base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=chapter.get("algorithm", "min_heap_sift_down"))
+                        top_code = str(cur_adapt.get("targeted_weakness_code") or "counterexample_miss")
+                        new_rnd = int(cur_adapt.get("regeneration_count", 0)) + 1
+                        r_cid, r_algo = _select_weakness_variant(base_algo, top_code, rotation_index=new_rnd - 1)
+                        cur_adapt["pending_regen_chapter_id"] = r_cid
+                        cur_adapt["pending_regen_algorithm"] = r_algo
+                        cur_adapt["pending_regen_round"] = new_rnd
+                    adaptations[target_week_id] = cur_adapt
+                    learner_profile["week_adaptations"] = adaptations
+                peer_response = peer_response.model_copy(
+                    update={
+                        "message": f"After 3 tries, here is the solution! {solution_summary}",
+                        "follow_up_prompt": "Good luck next time! Continue to the next door.",
+                    }
+                )
             STORE.save_learner_profile(learner_profile)
+        step_log = _append_step_log(
+            record,
+            event_type="SOLUTION_REVEALED_AUTO_ADVANCE" if solution_revealed else "VERIFIER_INPUT_ERROR",
+            summary=verifier_result.error or "Invalid verifier input.",
+            guardrail_enforced=True,
+            details={"array": req.array, "target": req.target, "mistake_count": mistake_count},
+        )
+        _persist_session(record)
         return VerifyResponse(
             session=state,
             verifier_result=verifier_result,
-            guardrail_blocked_concession=True,
+            guardrail_blocked_concession=not solution_revealed,
             pushback_triggered=False,
             pushback_excuse=None,
             pushback_options=[],
+            mistake_count=mistake_count,
+            solution_revealed=solution_revealed,
+            solution_summary=solution_summary,
+            monster_distance=int(learner_profile.get("monster_distance", 65)),
+            monster_caught=bool(learner_profile.get("monster_caught", False)),
             peer_response=peer_response,
             ai_source=ai_source,  # type: ignore[arg-type]
             model_id=model_id,
@@ -2542,6 +2913,11 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
             pushback_triggered=False,
             pushback_excuse=None,
             pushback_options=[],
+            mistake_count=mistake_count,
+            solution_revealed=False,
+            solution_summary=None,
+            monster_distance=int(learner_profile.get("monster_distance", 65)),
+            monster_caught=bool(learner_profile.get("monster_caught", False)),
             peer_response=peer_response,
             ai_source="demo_fallback",
             model_id="deterministic-recheck",
@@ -2559,24 +2935,6 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
                 else f"Passed buggy code ({verifier_result.actual_text})"
             ),
         )
-        step_log = _append_step_log(
-            record,
-            event_type="VERIFIER_PASS_GUARDRAIL_BLOCKED",
-            summary=(
-                f"Input {req.array} passed buggy code ({verifier_result.actual_text}). "
-                "Code Guardrail blocked peer concession."
-            ),
-            guardrail_enforced=True,
-            details={
-                "array": req.array,
-                "target": req.target,
-                "actual": verifier_result.actual_text,
-                "expected": verifier_result.expected_text,
-            },
-        )
-        _persist_session(record)
-        profile_raw = QUEST_PACK["profiles_by_id"][record.learner_id]
-        learner_profile = _get_or_init_learner_profile(profile_raw, persist_if_missing=True)
         _record_weakness_mistake(
             learner_profile,
             week_id=target_week_id,
@@ -2584,17 +2942,83 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
             weakness_code="counterexample_miss",
             detail=f"Input {req.array} passed buggy code ({verifier_result.actual_text}); missed failing edge case.",
         )
-        learner_profile["monster_distance"] = _clamp_monster_distance(
-            int(learner_profile.get("monster_distance", 65)) - 5
+        _adjust_monster_distance(learner_profile, -10, fallback_week_id=target_week_id)
+        mistake_count = _increment_mission_mistake(
+            learner_profile, target_week_id, target_mission_key
         )
+        state.mission_mistakes = mistake_count
+        solution_revealed = False
+        solution_summary = None
+        if mistake_count >= 3:
+            solution_revealed = True
+            solution_summary = _build_bughunt_solution_summary(chapter)
+            state.pinned_line = int(chapter["bug_line"])
+            state.code_fixed = True
+            state.room_unlocked = True
+            state.flaw_resolved = False
+            state.pushback_active = False
+            state.step_stage = 5
+            state.code_lines[chapter["bug_line"] - 1] = chapter["fixed_line_text"]
+            _mark_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
+            _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
+            if target_mission_key == "m4_drill":
+                adaptations = dict(learner_profile.get("week_adaptations") or {})
+                cur_adapt = dict(adaptations.get(target_week_id) or {})
+                cur_adapt["drill_completed"] = True
+                cur_adapt["pending_regeneration"] = True
+                if not cur_adapt.get("pending_regen_chapter_id"):
+                    base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=chapter.get("algorithm", "min_heap_sift_down"))
+                    top_code = str(cur_adapt.get("targeted_weakness_code") or "counterexample_miss")
+                    new_rnd = int(cur_adapt.get("regeneration_count", 0)) + 1
+                    r_cid, r_algo = _select_weakness_variant(base_algo, top_code, rotation_index=new_rnd - 1)
+                    cur_adapt["pending_regen_chapter_id"] = r_cid
+                    cur_adapt["pending_regen_algorithm"] = r_algo
+                    cur_adapt["pending_regen_round"] = new_rnd
+                adaptations[target_week_id] = cur_adapt
+                learner_profile["week_adaptations"] = adaptations
+            peer_response = peer_response.model_copy(
+                update={
+                    "message": f"After 3 tries, here is the bug fix! {solution_summary}",
+                    "follow_up_prompt": "Good luck next time! Continue to the next door.",
+                }
+            )
+            step_log = _append_step_log(
+                record,
+                event_type="SOLUTION_REVEALED_AUTO_ADVANCE",
+                summary=f"Revealed Bug Hunt solution after 3 verifier misses on {target_week_id}/{target_mission_key}.",
+                guardrail_enforced=True,
+                details={"array": req.array, "mistake_count": mistake_count},
+            )
+        else:
+            step_log = _append_step_log(
+                record,
+                event_type="VERIFIER_PASS_GUARDRAIL_BLOCKED",
+                summary=(
+                    f"Input {req.array} passed buggy code ({verifier_result.actual_text}). "
+                    "Code Guardrail blocked peer concession."
+                ),
+                guardrail_enforced=True,
+                details={
+                    "array": req.array,
+                    "target": req.target,
+                    "actual": verifier_result.actual_text,
+                    "expected": verifier_result.expected_text,
+                },
+            )
+        _persist_session(record)
         STORE.save_learner_profile(learner_profile)
         return VerifyResponse(
             session=state,
             verifier_result=verifier_result,
-            guardrail_blocked_concession=True,
+            guardrail_blocked_concession=not solution_revealed,
             pushback_triggered=False,
             pushback_excuse=None,
             pushback_options=[],
+            mistake_count=mistake_count,
+            solution_revealed=solution_revealed,
+            solution_summary=solution_summary,
+            monster_distance=int(learner_profile.get("monster_distance", 65)),
+            monster_caught=bool(learner_profile.get("monster_caught", False)),
             peer_response=peer_response,
             ai_source=ai_source,  # type: ignore[arg-type]
             model_id=model_id,
@@ -2641,6 +3065,11 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
         pushback_triggered=True,
         pushback_excuse=excuse_quote,
         pushback_options=pushback_options,
+        mistake_count=mistake_count,
+        solution_revealed=False,
+        solution_summary=None,
+        monster_distance=int(learner_profile.get("monster_distance", 65)),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
         peer_response=peer_response,
         ai_source=ai_source,  # type: ignore[arg-type]
         model_id=model_id,
@@ -2801,6 +3230,13 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
     target_week_id = record.week_id or _week_id_for_chapter(record.chapter_id)
     target_mission_key = record.mission_key or "m2"
     week_unlocked_next: Optional[str] = None
+    mistake_count = int(
+        ((learner_profile.get("mission_mistake_counts") or {}).get(target_week_id) or {}).get(
+            target_mission_key, 0
+        )
+    )
+    solution_revealed = False
+    solution_summary: Optional[str] = None
 
     if req.action == "hold_firm" and state.flaw_resolved:
         completed = list(learner_profile.get("completed_chapters", []))
@@ -2808,6 +3244,9 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
             completed.append(record.chapter_id)
         learner_profile["completed_chapters"] = completed
         _mark_week_mission_done(learner_profile, target_week_id, target_mission_key)
+        _clear_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
+        _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
+        mistake_count = 0
         if target_mission_key == "m4_drill":
             adaptations = dict(learner_profile.get("week_adaptations") or {})
             if target_week_id in adaptations:
@@ -2816,22 +3255,17 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
                 adaptations[target_week_id] = adapt_entry
                 learner_profile["week_adaptations"] = adaptations
             updated_logs = [dict(item) for item in (learner_profile.get("weakness_logs") or [])]
-            has_new_drill_mistakes = False
             for item in updated_logs:
                 if str(item.get("week_id") or "") == target_week_id:
-                    if str(item.get("mission_key") or "") == "m4_drill" and int(item.get("cycle_count", 0)) > 0:
-                        has_new_drill_mistakes = True
-                    elif str(item.get("mission_key") or "") in ("m1", "m2", "m3"):
-                        item["cycle_count"] = 0
+                    item["cycle_count"] = 0
             learner_profile["weakness_logs"] = updated_logs
-            if not has_new_drill_mistakes:
-                next_wk = _next_base_week_id(target_week_id)
-                if next_wk:
-                    _unlock_week(learner_profile, next_wk)
-                    week_unlocked_next = next_wk
-                elif target_week_id == "week_8":
-                    learner_profile["escaped_vault"] = True
-                    learner_profile["monster_distance"] = 100
+            next_wk = _next_base_week_id(target_week_id)
+            if next_wk:
+                _unlock_week(learner_profile, next_wk)
+                week_unlocked_next = next_wk
+            elif target_week_id == "week_8":
+                learner_profile["escaped_vault"] = True
+                learner_profile["monster_distance"] = 100
 
         if record.chapter_id == "chapter_1_binary_search":
             if "mission_3_teach_alex" in (learner_profile.get("completed_missions") or []):
@@ -2851,11 +3285,6 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
                     int(learner_profile.get("monster_distance", 65)) + 18
                 )
     elif req.action == "fold_to_peer":
-        _record_mission_mistake(
-            learner_profile,
-            "Mission 3 Teach Alex: folded under peer pushback (sycophancy).",
-            distance_delta=-15,
-        )
         _record_weakness_mistake(
             learner_profile,
             week_id=target_week_id,
@@ -2863,12 +3292,16 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
             weakness_code="sycophancy_pushback",
             detail=f"Folded to Alex's false excuse on {chapter['title']}.",
         )
-    else:
         _record_mission_mistake(
             learner_profile,
-            "Mission 3 Teach Alex: guessed fix without termination proof.",
-            distance_delta=-10,
+            "Mission 3 Teach Alex: folded under peer pushback (sycophancy).",
+            distance_delta=-15,
         )
+        mistake_count = _increment_mission_mistake(
+            learner_profile, target_week_id, target_mission_key
+        )
+        state.mission_mistakes = mistake_count
+    else:
         _record_weakness_mistake(
             learner_profile,
             week_id=target_week_id,
@@ -2876,6 +3309,51 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
             weakness_code="weak_invariant_defense",
             detail=f"Submitted surface guess without invariant proof on {chapter['title']}.",
         )
+        _record_mission_mistake(
+            learner_profile,
+            "Mission 3 Teach Alex: guessed fix without termination proof.",
+            distance_delta=-10,
+        )
+        mistake_count = _increment_mission_mistake(
+            learner_profile, target_week_id, target_mission_key
+        )
+        state.mission_mistakes = mistake_count
+
+    if req.action != "hold_firm" and mistake_count >= 3:
+        solution_revealed = True
+        solution_summary = _build_bughunt_solution_summary(chapter)
+        state.pinned_line = int(chapter["bug_line"])
+        state.code_fixed = True
+        state.room_unlocked = True
+        state.flaw_resolved = False
+        state.pushback_active = False
+        state.step_stage = 5
+        state.code_lines[chapter["bug_line"] - 1] = chapter["fixed_line_text"]
+        _mark_mission_auto_solved(learner_profile, target_week_id, target_mission_key)
+        _reset_mission_mistake(learner_profile, target_week_id, target_mission_key)
+        if target_mission_key == "m4_drill":
+            adaptations = dict(learner_profile.get("week_adaptations") or {})
+            cur_adapt = dict(adaptations.get(target_week_id) or {})
+            cur_adapt["drill_completed"] = True
+            cur_adapt["pending_regeneration"] = True
+            if not cur_adapt.get("pending_regen_chapter_id"):
+                base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=chapter.get("algorithm", "min_heap_sift_down"))
+                top_code = str(cur_adapt.get("targeted_weakness_code") or "sycophancy_pushback")
+                new_rnd = int(cur_adapt.get("regeneration_count", 0)) + 1
+                r_cid, r_algo = _select_weakness_variant(base_algo, top_code, rotation_index=new_rnd - 1)
+                cur_adapt["pending_regen_chapter_id"] = r_cid
+                cur_adapt["pending_regen_algorithm"] = r_algo
+                cur_adapt["pending_regen_round"] = new_rnd
+            adaptations[target_week_id] = cur_adapt
+            learner_profile["week_adaptations"] = adaptations
+        peer_response = peer_response.model_copy(
+            update={
+                "message": f"Looks like we hit 3 tries — here is the full proof! {solution_summary}",
+                "follow_up_prompt": "Good luck next time! Continue to the next door.",
+            }
+        )
+        _persist_session(record)
+
     _orchestrator().record_trace(
         learner_id=record.learner_id,
         action="pushback_defense",
@@ -2895,6 +3373,10 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
         blind_spot_logged=blind_spot_logged,
         recheck_result=recheck_result,
         monster_distance=int(learner_profile.get("monster_distance", 65)),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
+        mistake_count=mistake_count,
+        solution_revealed=solution_revealed,
+        solution_summary=solution_summary,
         week_unlocked_next=week_unlocked_next,
         peer_response=peer_response,
         ai_source=ai_source,  # type: ignore[arg-type]
@@ -2989,6 +3471,13 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
             or record.chapter_id in (learner_profile.get("completed_chapters") or [])
         )
     )
+    if (
+        not is_legacy_ch1
+        and not passed_mastery
+        and state.pushback_action != "hold_firm"
+        and ("m2" in week_done or "m4_drill" in week_done)
+    ):
+        passed_mastery = True
 
     retry_chapter_id = (
         record.chapter_id
@@ -3014,6 +3503,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
         by_mission[mkey] = by_mission.get(mkey, 0) + cyc
     max_weakness_mistakes = max(by_code.values(), default=0)
     max_mission_mistakes = max(by_mission.values(), default=0)
+    missions_with_mistakes = sum(1 for cnt in by_mission.values() if cnt >= 1)
     top_entry = (
         max(
             active_entries,
@@ -3109,18 +3599,31 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                     break
         base_algo = _base_algorithm_for_week(target_week_id, fallback_algo=fallback_algo)
 
-        if max_weakness_mistakes >= 3 or max_mission_mistakes >= 3 or total_cycle_mistakes >= 4:
+        if (
+            missions_with_mistakes > 2
+            or max_weakness_mistakes >= 3
+            or max_mission_mistakes >= 3
+            or total_cycle_mistakes >= 4
+        ):
             assert top_entry is not None
             top_code = str(top_entry["weakness_code"])
             top_label = str(top_entry["label"])
+            top_evidence = str(top_entry.get("last_detail") or top_label)[:160]
             new_regen_count = current_regen_count + 1
             regen_cid, regen_algo = _select_weakness_variant(
                 base_algo, top_code, rotation_index=new_regen_count - 1
             )
-            reason_txt = (
-                f"Dreamer logged {total_cycle_mistakes} mistake(s) (peak {max(max_weakness_mistakes, max_mission_mistakes)} "
-                f"in {top_label}). Click Regenerate Week Missions to reset {target_week_id} (Round {new_regen_count + 1})."
-            )
+            if missions_with_mistakes > 2:
+                mission_list_txt = ", ".join(sorted(k.upper() for k, v in by_mission.items() if v >= 1))
+                reason_txt = (
+                    f"Mistakes logged across {missions_with_mistakes} missions ({mission_list_txt}). "
+                    f"Top weakness: {top_label}. Regenerate {target_week_id} (Round {new_regen_count + 1}) to master this gap."
+                )
+            else:
+                reason_txt = (
+                    f"Dreamer logged {total_cycle_mistakes} mistake(s) (peak {max(max_weakness_mistakes, max_mission_mistakes)} "
+                    f"in {top_label}). Regenerate {target_week_id} (Round {new_regen_count + 1}) leaning toward {top_label}."
+                )
             existing_mode = existing_adapt.get("mode")
             week_adaptations[target_week_id] = {
                 "mode": existing_mode if existing_mode in ("add_alex_drill", "regenerate_week") else "none",
@@ -3131,6 +3634,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                 "pending_regen_round": new_regen_count,
                 "targeted_weakness_code": top_code,
                 "targeted_weakness_label": top_label,
+                "targeted_weakness_evidence": top_evidence,
                 "total_mistakes_considered": total_cycle_mistakes,
                 "regen_chapter_id": existing_adapt.get("regen_chapter_id"),
                 "regen_algorithm": existing_adapt.get("regen_algorithm"),
@@ -3168,11 +3672,12 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
             assert top_entry is not None
             top_code = str(top_entry["weakness_code"])
             top_label = str(top_entry["label"])
+            top_evidence = str(top_entry.get("last_detail") or top_label)[:160]
             drill_cid, drill_algo = _select_weakness_variant(
                 base_algo, top_code, rotation_index=current_regen_count
             )
             reason_txt = (
-                f"Dreamer kept {total_cycle_mistakes} logged mistake(s) on {top_label} even after mission progress "
+                f"Dreamer logged {total_cycle_mistakes} mistake(s) on {top_label} ({top_evidence}) "
                 "and added Mission 4 where Alex makes a targeted bug for you to diagnose."
             )
             week_adaptations[target_week_id] = {
@@ -3180,6 +3685,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
                 "regeneration_count": current_regen_count,
                 "targeted_weakness_code": top_code,
                 "targeted_weakness_label": top_label,
+                "targeted_weakness_evidence": top_evidence,
                 "total_mistakes_considered": total_cycle_mistakes,
                 "regen_chapter_id": existing_adapt.get("regen_chapter_id"),
                 "regen_algorithm": existing_adapt.get("regen_algorithm"),
@@ -4105,10 +4611,19 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
     )
 
     flaw_choice: Optional[DreamerFlawChoiceSchema] = None
+    mistake_count = int(
+        ((learner_profile.get("mission_mistake_counts") or {}).get(target_week_id) or {}).get("m3", 0)
+    )
+    solution_revealed = False
+    solution_summary: Optional[str] = None
+
     if passed:
         _mark_mission_completed(learner_profile, "mission_3_teach_alex")
         _mark_mission_unlocked(learner_profile, "mission_4_dreamer_boss")
         _mark_week_mission_done(learner_profile, target_week_id, "m3")
+        _clear_mission_auto_solved(learner_profile, target_week_id, "m3")
+        _reset_mission_mistake(learner_profile, target_week_id, "m3")
+        mistake_count = 0
         learner_profile["monster_distance"] = _clamp_monster_distance(
             int(learner_profile.get("monster_distance", 65)) + 12
         )
@@ -4122,12 +4637,6 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
             f"Door 3 unlocked! You taught Alex cleanly. Dreamer loaded Alex's Mission 4 Boss: {flaw_choice.next_chapter_title}."
         )
     else:
-        for idx, mistake in enumerate(mistakes):
-            _record_mission_mistake(
-                learner_profile,
-                mistake,
-                distance_delta=-10 if idx == 0 else 0,
-            )
         if not option_correct:
             _record_weakness_mistake(
                 learner_profile,
@@ -4144,10 +4653,39 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
                 weakness_code="incomplete_explanation",
                 detail=f"Explanation missed key reasoning for {concept_title}.",
             )
-        next_mission_id = None
-        story_feedback = (
-            "The Glitch Hound moved closer! Pick the right invariant rule and explain why the edge case fails without it."
-        )
+        for mistake in mistakes:
+            _record_mission_mistake(
+                learner_profile,
+                mistake,
+                distance_delta=0,
+            )
+        _adjust_monster_distance(learner_profile, -10, fallback_week_id=target_week_id)
+        mistake_count = _increment_mission_mistake(learner_profile, target_week_id, "m3")
+        if mistake_count >= 3:
+            solution_revealed = True
+            solution_summary = _build_teach_solution_summary(algorithm, custom_teach=custom_teach)
+            _mark_mission_auto_solved(learner_profile, target_week_id, "m3")
+            _reset_mission_mistake(learner_profile, target_week_id, "m3")
+            recent_dreams = STORE.list_dream_history(canonical_id, limit=5)
+            boss_cid, flaw_choice = _choose_boss_chapter_for_learner(
+                learner_profile, recent_dreams, profile
+            )
+            learner_profile["boss_chapter_id"] = boss_cid
+            next_mission_id = "mission_4_dreamer_boss"
+            story_feedback = (
+                f"Solution revealed after 3 mistakes. Good luck next time! {solution_summary}"
+            )
+            peer_response = peer_response.model_copy(
+                update={
+                    "message": f"After 3 tries, here is the concept rule! {solution_summary}",
+                    "follow_up_prompt": "Good luck next time! Run Dreamer Study Plan now.",
+                }
+            )
+        else:
+            next_mission_id = None
+            story_feedback = (
+                "The Glitch Hound moved closer! Pick the right invariant rule and explain why the edge case fails without it."
+            )
 
     STORE.save_learner_profile(learner_profile)
     return TeachMissionResponse(
@@ -4159,6 +4697,10 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
         matched_concepts=matched_concepts,
         mistakes_logged=mistakes,
         monster_distance=int(learner_profile["monster_distance"]),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
+        mistake_count=mistake_count,
+        solution_revealed=solution_revealed,
+        solution_summary=solution_summary,
         unlocked_missions=list(learner_profile["unlocked_missions"]),
         completed_missions=list(learner_profile["completed_missions"]),
         next_mission_id=next_mission_id,
@@ -4566,11 +5108,17 @@ def _build_simple_weeks(
         week_unlock_hint: Optional[str] = None,
         custom_warmup: bool = False,
         weakness_focus_label: Optional[str] = None,
+        drill_focus_label: Optional[str] = None,
+        weakness_evidence: Optional[str] = None,
         drill_chapter_id: Optional[str] = None,
         drill_algorithm: Optional[str] = None,
         topic_label: str = "Course Slides",
     ) -> list[SimpleMissionSchema]:
         done_keys = set(week_progress.get(week_id) or [])
+        auto_keys = set((learner_profile.get("week_auto_solved") or {}).get(week_id) or [])
+        wk_mistake_counts = dict(
+            (learner_profile.get("mission_mistake_counts") or {}).get(week_id) or {}
+        )
         focus_suffix = " (Weakness Focus)" if weakness_focus_label else ""
         story = WEEK_STORYLINE_META.get(
             week_id,
@@ -4607,7 +5155,7 @@ def _build_simple_weeks(
                 kind="warmup",
                 title=f"1. Warmup Check{focus_suffix}"[:120],
                 summary=(
-                    f"Weakness practice on {weakness_focus_label}: pick the safe rule and verify 3 Python checks."
+                    f"Targets {weakness_focus_label}{f' ({weakness_evidence})' if weakness_evidence else ''}: pick the safe rule and pass 3 Python checks."
                     if weakness_focus_label
                     else (
                         "Pick the valid lecture rule and verify 3 quick checks."
@@ -4617,6 +5165,8 @@ def _build_simple_weeks(
                 )[:240],
                 tool_label="Slide Rule Check" if custom_warmup else "Python Tests",
                 completed="m1" in done_keys,
+                auto_solved="m1" in auto_keys,
+                mistake_count=int(wk_mistake_counts.get("m1", 0)),
                 locked=m1_locked,
                 unlock_hint=m1_hint,
                 quest_title=story["m1_quest"],
@@ -4630,12 +5180,14 @@ def _build_simple_weeks(
                 kind="bug_hunt",
                 title=f"2. Catch Alex's Bug{focus_suffix}"[:120],
                 summary=(
-                    f"Weakness practice on {weakness_focus_label}: pin Alex's bug, break it in Python, and hold firm."
+                    f"Targets {weakness_focus_label}{f' ({weakness_evidence})' if weakness_evidence else ''}: pin Alex's bug, break it in Python, and hold firm."
                     if weakness_focus_label
                     else "Pin the buggy line, prove a failure in Python, and hold firm."
                 )[:240],
                 tool_label="AI Peer + Verifier",
                 completed="m2" in done_keys,
+                auto_solved="m2" in auto_keys,
+                mistake_count=int(wk_mistake_counts.get("m2", 0)),
                 locked=m2_locked,
                 unlock_hint=m2_hint,
                 quest_title=story["m2_quest"],
@@ -4655,6 +5207,8 @@ def _build_simple_weeks(
                 )[:240],
                 tool_label="Notes + Dreamer",
                 completed="m3" in done_keys,
+                auto_solved="m3" in auto_keys,
+                mistake_count=int(wk_mistake_counts.get("m3", 0)),
                 locked=m3_locked,
                 unlock_hint=m3_hint,
                 quest_title=story["m3_quest"],
@@ -4665,7 +5219,8 @@ def _build_simple_weeks(
         ]
         if drill_chapter_id and drill_algorithm:
             drill_ch = _get_chapter_by_id(drill_chapter_id)
-            drill_focus = weakness_focus_label or "logged weakness"
+            drill_focus = drill_focus_label or weakness_focus_label or "logged weakness"
+            drill_detail = f" ({weakness_evidence})" if weakness_evidence else ""
             missions.append(
                 SimpleMissionSchema(
                     mission_number=4,
@@ -4673,10 +5228,12 @@ def _build_simple_weeks(
                     kind="weakness_drill",
                     title=f"4. Weakness Drill: {drill_ch['room_name']}"[:120],
                     summary=(
-                        f"Alex makes a mistake targeting {drill_focus}. Pin the bug, prove it in Python, and figure it out."
+                        f"Targets {drill_focus}{drill_detail}. Pin Alex's bug, prove it in Python, and hold firm."
                     )[:240],
                     tool_label="Weakness Drill",
                     completed="m4_drill" in done_keys,
+                    auto_solved="m4_drill" in auto_keys,
+                    mistake_count=int(wk_mistake_counts.get("m4_drill", 0)),
                     locked=week_locked,
                     unlock_hint=week_unlock_hint if week_locked else None,
                     quest_title=story["m4_quest"],
@@ -4713,6 +5270,7 @@ def _build_simple_weeks(
         )
         regen_count = int(adapt.get("regeneration_count", 0))
         focus_label = adapt.get("targeted_weakness_label")
+        focus_evidence = adapt.get("targeted_weakness_evidence")
         mistakes_considered = int(adapt.get("total_mistakes_considered", 0))
 
         effective_ch_id = ch_id
@@ -4742,11 +5300,7 @@ def _build_simple_weeks(
                 effective_algo, _TEACH_SAMPLES["binary_search"]
             )
             effective_topic = f"{topic[:58]} · Round {regen_count + 1}"[:80]
-            regen_ch = _get_chapter_by_id(effective_ch_id)
-            effective_summary = (
-                f"Regenerated from logged mistakes ({focus_label or 'weakness focus'}). "
-                f"{regen_ch['goal']}"
-            )[:220]
+            effective_summary = _THREE_WORD_SUMMARIES.get(effective_algo, "Fix edge bugs")
 
         drill_ch_id: Optional[str] = None
         drill_algo: Optional[str] = None
@@ -4755,14 +5309,16 @@ def _build_simple_weeks(
         if adapt_mode == "add_alex_drill" and adapt.get("drill_chapter_id") and adapt.get("drill_algorithm"):
             drill_ch_id = str(adapt["drill_chapter_id"])
             drill_algo = str(adapt["drill_algorithm"])
+            ev_txt = f" — {focus_evidence}" if focus_evidence else ""
             weakness_focus_note = (
                 f"Extra Alex Drill · Targets {focus_label or 'logged weakness'} "
-                f"({mistakes_considered} logged mistake(s))"
+                f"({mistakes_considered} logged mistake(s)){ev_txt}"
             )
         elif adapt_mode == "regenerate_week":
+            ev_txt = f" — {focus_evidence}" if focus_evidence else ""
             weakness_focus_note = (
                 f"Regenerated Round {regen_count + 1} · Focused on {focus_label or 'logged weaknesses'} "
-                f"({mistakes_considered} logged mistake(s))"
+                f"({mistakes_considered} logged mistake(s)){ev_txt}"
             )
 
         pending_regen = bool(adapt.get("pending_regeneration", False))
@@ -4786,6 +5342,7 @@ def _build_simple_weeks(
             if story_meta
             else f"Side quest from your uploaded slides ({topic}). Clear all 3 doors to outrun the Glitch Hound."
         )
+        story_image, story_image_alt = _story_image_for_week(wk_id, effective_algo, effective_topic, title)
 
         missions = _make_missions(
             wk_id,
@@ -4794,7 +5351,9 @@ def _build_simple_weeks(
             week_locked=week_locked,
             week_unlock_hint=week_unlock_hint,
             custom_warmup=effective_custom_warmup,
-            weakness_focus_label=str(focus_label) if adapt.get("regen_chapter_id") else None,
+            weakness_focus_label=str(focus_label) if (focus_label and adapt.get("regen_chapter_id")) else None,
+            drill_focus_label=str(focus_label) if focus_label else None,
+            weakness_evidence=str(focus_evidence) if focus_evidence else None,
             drill_chapter_id=drill_ch_id,
             drill_algorithm=drill_algo,
             topic_label=effective_topic,
@@ -4816,6 +5375,8 @@ def _build_simple_weeks(
             unlock_hint=week_unlock_hint,
             story_quest=story_quest,
             vault_wing=vault_wing,
+            story_image=story_image,
+            story_image_alt=story_image_alt,
             is_custom=is_custom,
             is_custom_warmup=effective_custom_warmup,
             regeneration_count=regen_count,
@@ -4839,7 +5400,7 @@ def _build_simple_weeks(
             6,
             "Week 6: Priority Queues & Binary Heaps",
             "Binary Min-Heap (siftDown)",
-            "Keep parents smaller than both children when restoring heap order top-down.",
+            "Fix heap order",
             "min_heap_sift_down",
             "chapter_week6_min_heap",
         ),
@@ -4848,7 +5409,7 @@ def _build_simple_weeks(
             7,
             "Week 7: Search Trees (BST & AVL)",
             "External BST locate(k)",
-            "Route exact splitter keys left with k1 <= k < k2 to reach the minimal leaf.",
+            "Split search trees",
             "bst_locate",
             "chapter_bst_locate",
         ),
@@ -4857,7 +5418,7 @@ def _build_simple_weeks(
             8,
             "Week 8: Hashing & Linear Probing",
             "Open Addressing & Tombstones",
-            "Continue probing past deleted -2 tombstones and stop only on truly empty -1.",
+            "Skip deleted slots",
             "hash_linear_probing",
             "chapter_week8_linear_probing",
         ),
@@ -4939,7 +5500,7 @@ def _build_simple_weeks(
                 wk_num=idx,
                 title=title_txt,
                 topic=topic_txt,
-                summary=gen.storyline.storyline_hook[:220],
+                summary="Practice slide rules",
                 algo=algo,
                 ch_id=gen.chapter_id,
                 is_custom=True,
@@ -5006,6 +5567,8 @@ def get_weeks_overview(learner_id: str) -> WeeksOverviewResponse:
     canonical_id = profile["learner_id"]
     learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=False)
     weeks, recommended_week_id = _build_simple_weeks(learner_profile, canonical_id)
+    raw_esc = learner_profile.get("escape_challenge")
+    esc_obj = EscapeChallengeSchema.model_validate(raw_esc) if raw_esc else None
     return WeeksOverviewResponse(
         course=QUEST_PACK["course"],
         learner=_to_profile_summary(profile),
@@ -5016,8 +5579,86 @@ def get_weeks_overview(learner_id: str) -> WeeksOverviewResponse:
         storyline_title="Escape the Glitch Vault",
         monster_name="The Off-by-One Glitch Hound",
         monster_distance=int(learner_profile.get("monster_distance", 65)),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
+        escape_challenge=esc_obj,
         escaped_vault=bool(learner_profile.get("escaped_vault", False)),
         updated_at_utc=str(learner_profile.get("updated_at_utc") or utc_now_iso()),
+    )
+
+
+@app.post(
+    "/learner/{learner_id}/escape/submit",
+    response_model=EscapeSubmitResponse,
+    tags=["Weeks"],
+)
+def submit_escape_challenge(
+    learner_id: str, req: EscapeSubmitRequest
+) -> EscapeSubmitResponse:
+    """Grade the 0m Glitch Hound capture exercise and free the learner on pass."""
+    profile = _resolve_profile(learner_id)
+    canonical_id = profile["learner_id"]
+    learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=True)
+    _ensure_mission_fields(learner_profile)
+
+    raw_challenge = learner_profile.get("escape_challenge")
+    if not raw_challenge or not bool(learner_profile.get("monster_caught", False)):
+        raise HTTPException(
+            status_code=409,
+            detail="No active Glitch Hound capture challenge.",
+        )
+    if str(raw_challenge.get("challenge_id") or "") != req.challenge_id.strip():
+        raise HTTPException(
+            status_code=409,
+            detail="Escape challenge expired or mismatched. Refresh to load the active challenge.",
+        )
+
+    algo = str(raw_challenge["algorithm"])
+    wk_id = str(raw_challenge["week_id"])
+    passed, test_results, mistakes, trace = _orchestrator().run_warmup(
+        learner_id=canonical_id,
+        week_id=f"escape_{wk_id}",
+        algorithm=algo,
+        selected_condition_id=req.selected_condition_id.strip(),
+    )
+
+    if passed:
+        learner_profile["monster_caught"] = False
+        learner_profile["escape_challenge"] = None
+        learner_profile["monster_distance"] = 35
+        learner_profile["escape_attempts"] = int(learner_profile.get("escape_attempts", 0)) + 1
+        _orchestrator().record_trace(
+            learner_id=canonical_id,
+            action="monster_escape",
+            plan=f"Plan: grade {algo} escape rule after 0m capture.",
+            tool_used="grade_answer + run_tests",
+            guardrail_triggered=False,
+            outcome=f"Learner broke free from Glitch Hound ({raw_challenge.get('targeted_weakness_label')}) to 35m.",
+            step_count=2,
+        )
+        STORE.save_learner_profile(learner_profile)
+        return EscapeSubmitResponse(
+            learner_id=canonical_id,
+            challenge_id=req.challenge_id,
+            passed=True,
+            escaped=True,
+            monster_distance=35,
+            monster_caught=False,
+            test_results=test_results,
+            feedback="You broke free! The Glitch Hound fell back to 35m.",
+            trace_id=trace.trace_id,
+        )
+
+    STORE.save_learner_profile(learner_profile)
+    return EscapeSubmitResponse(
+        learner_id=canonical_id,
+        challenge_id=req.challenge_id,
+        passed=False,
+        escaped=False,
+        monster_distance=0,
+        monster_caught=True,
+        test_results=test_results,
+        feedback=(mistakes[0] if mistakes else "That rule failed Python checks. Pick the valid invariant to break free!"),
+        trace_id=trace.trace_id,
     )
 
 
@@ -5068,8 +5709,17 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
             selected_condition_id=req.selected_condition_id.strip(),
         )
 
+    mistake_count = int(
+        ((learner_profile.get("mission_mistake_counts") or {}).get(clean_week_id) or {}).get("m1", 0)
+    )
+    solution_revealed = False
+    solution_summary: Optional[str] = None
+
     if passed:
         completed = _mark_week_mission_done(learner_profile, clean_week_id, "m1")
+        _clear_mission_auto_solved(learner_profile, clean_week_id, "m1")
+        _reset_mission_mistake(learner_profile, clean_week_id, "m1")
+        mistake_count = 0
         learner_profile["monster_distance"] = _clamp_monster_distance(
             int(learner_profile.get("monster_distance", 65)) + 12
         )
@@ -5087,16 +5737,24 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
             weakness_code="warmup_rule_error",
             detail=mistakes[0] if mistakes else f"Warmup rule '{req.selected_condition_id}' failed checks on {target_week.topic}.",
         )
-        learner_profile["monster_distance"] = _clamp_monster_distance(
-            int(learner_profile.get("monster_distance", 65)) - 8
-        )
+        _adjust_monster_distance(learner_profile, -15, fallback_week_id=clean_week_id)
+        mistake_count = _increment_mission_mistake(learner_profile, clean_week_id, "m1")
+        if mistake_count >= 3:
+            solution_revealed = True
+            solution_summary = _build_warmup_solution_summary(
+                target_week.algorithm, custom_warmup=custom_warmup
+            )
+            completed = _mark_mission_auto_solved(learner_profile, clean_week_id, "m1")
+            _reset_mission_mistake(learner_profile, clean_week_id, "m1")
+            feedback = f"Good luck next time! {solution_summary}"
+        else:
+            completed = list((learner_profile.get("week_progress") or {}).get(clean_week_id, []))
+            feedback = (
+                mistakes[0]
+                if mistakes
+                else "One or more checks failed. Try another rule."
+            )
         STORE.save_learner_profile(learner_profile)
-        completed = list((learner_profile.get("week_progress") or {}).get(clean_week_id, []))
-        feedback = (
-            mistakes[0]
-            if mistakes
-            else "One or more checks failed. Try another rule."
-        )
 
     return WarmupSubmitResponse(
         week_id=clean_week_id,
@@ -5105,6 +5763,10 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
         feedback=feedback,
         completed_missions=completed,
         monster_distance=int(learner_profile.get("monster_distance", 65)),
+        monster_caught=bool(learner_profile.get("monster_caught", False)),
+        mistake_count=mistake_count,
+        solution_revealed=solution_revealed,
+        solution_summary=solution_summary,
         trace_id=trace.trace_id,
     )
 
@@ -5142,12 +5804,14 @@ def regenerate_week_missions(
         new_round = int(adapt.get("pending_regen_round", current_regen + 1))
         top_code = str(adapt.get("targeted_weakness_code") or "warmup_rule_error")
         top_label = str(adapt.get("targeted_weakness_label") or "Logged Weaknesses")
+        top_evidence = str(adapt.get("targeted_weakness_evidence") or "")
         total_considered = int(adapt.get("total_mistakes_considered", 0))
     else:
         week_entries = _get_week_weakness_entries(learner_profile, clean_week_id)
         top_entry = week_entries[0] if week_entries else None
         top_code = str(top_entry["weakness_code"]) if top_entry else "warmup_rule_error"
         top_label = str(top_entry["label"]) if top_entry else "Boundary & Invariant Check"
+        top_evidence = str(top_entry.get("last_detail") or "") if top_entry else ""
         total_considered = sum(int(item.get("cycle_count", 0)) for item in week_entries)
         new_round = current_regen + 1
         base_algo = _base_algorithm_for_week(clean_week_id, fallback_algo=target_week.algorithm)
@@ -5165,6 +5829,7 @@ def regenerate_week_missions(
         "pending_regeneration": False,
         "targeted_weakness_code": top_code,
         "targeted_weakness_label": top_label,
+        "targeted_weakness_evidence": top_evidence,
         "total_mistakes_considered": total_considered,
         "regen_chapter_id": regen_cid,
         "regen_algorithm": regen_algo,
@@ -5178,6 +5843,14 @@ def regenerate_week_missions(
     raw_week_prog = dict(learner_profile.get("week_progress") or {})
     raw_week_prog[clean_week_id] = []
     learner_profile["week_progress"] = raw_week_prog
+
+    raw_counts = dict(learner_profile.get("mission_mistake_counts") or {})
+    raw_counts[clean_week_id] = {}
+    learner_profile["mission_mistake_counts"] = raw_counts
+
+    raw_auto = dict(learner_profile.get("week_auto_solved") or {})
+    raw_auto[clean_week_id] = []
+    learner_profile["week_auto_solved"] = raw_auto
 
     reset_logs = [dict(item) for item in (learner_profile.get("weakness_logs") or [])]
     for item in reset_logs:

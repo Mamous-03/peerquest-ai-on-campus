@@ -14,12 +14,14 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
   const [result, setResult] = useState<WarmupSubmitResponse | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [rewardOpen, setRewardOpen] = useState(false);
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedId(firstOptionId);
     setResult(null);
     setErrMsg(null);
     setRewardOpen(false);
+    setRevealedSolution(null);
   }, [week.week_id, week.chapter_id, week.regeneration_count, learnerId, firstOptionId]);
 
   const isCustomWarmup = Boolean(week.is_custom_warmup);
@@ -35,7 +37,10 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         selected_condition_id: selectedId,
       });
       setResult(res);
-      if (res.passed) {
+      if (res.solution_revealed) {
+        setRevealedSolution(res.solution_summary ?? res.feedback);
+      }
+      if ((res.passed || res.solution_revealed) && !res.monster_caught) {
         setRewardOpen(true);
       }
       await refreshAll();
@@ -81,7 +86,14 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
       </section>
 
       <section className="card">
-        <h2>Pick the Safe Rule</h2>
+        <div className="spread">
+          <h2>Pick the Safe Rule</h2>
+          {(result?.mistake_count ?? week.missions[0]?.mistake_count ?? 0) > 0 && !result?.passed ? (
+            <span className="badge badge-warn">
+              Mistakes: {result?.mistake_count ?? week.missions[0]?.mistake_count ?? 0} / 3
+            </span>
+          ) : null}
+        </div>
         <p className="muted">
           {isCustomWarmup
             ? "Choose the rule from your uploaded slides and verify it."
@@ -147,6 +159,19 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
               >
                 Next: Door 2 (Catch Alex&apos;s Bug) &rarr;
               </Link>
+            ) : result.solution_revealed ? (
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="solution-box" style={{ textAlign: "left" }}>
+                  <strong>Good Luck Next Time! (Solution Revealed)</strong>
+                  <p>{revealedSolution ?? result.solution_summary}</p>
+                </div>
+                <Link
+                  href={`/week/${week.week_id}/mission/2`}
+                  className="btn btn-green btn-block"
+                >
+                  Move to Door 2 (Catch Alex&apos;s Bug) &rarr;
+                </Link>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -154,12 +179,29 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
       </div>
       <RewardOverlay
         open={rewardOpen}
-        variant="mission"
-        title="Door 1 Unlocked!"
-        subtitle="Your rule passed all checks and pushed the Glitch Hound back. Door 2 is now open!"
-        badgeText="Door 1 Cleared · +12m"
+        variant={revealedSolution && !result?.passed ? "auto_advance" : "mission"}
+        title={
+          revealedSolution && !result?.passed
+            ? "Good Luck Next Time!"
+            : "Door 1 Unlocked!"
+        }
+        subtitle={
+          revealedSolution && !result?.passed
+            ? "After 3 tries, we revealed the safe rule so you can keep moving forward."
+            : "Your rule passed all checks and pushed the Glitch Hound back. Door 2 is now open!"
+        }
+        badgeText={
+          revealedSolution && !result?.passed
+            ? "Solution Shown · Door 2 Open"
+            : "Door 1 Cleared · +12m"
+        }
+        solutionBox={revealedSolution && !result?.passed ? revealedSolution : null}
         monsterDistance={result?.monster_distance}
-        ctaLabel="Enter Door 2: Catch Alex's Bug ->"
+        ctaLabel={
+          revealedSolution && !result?.passed
+            ? "Move to Door 2 ->"
+            : "Enter Door 2: Catch Alex's Bug ->"
+        }
         ctaHref={`/week/${week.week_id}/mission/2`}
         onClose={() => setRewardOpen(false)}
       />
