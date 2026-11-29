@@ -9,13 +9,13 @@
 
 ```mermaid
 flowchart LR
-    User["Student Browser (Next.js 15 + React 19)<br/>My Quest · 3-4 Doors · Chase HUD · Agent Trace"] -->|REST JSON / Multipart PDF| API["FastAPI Orchestrator<br/>backend/main.py + backend/orchestrator.py"]
+    User["Student Browser (Next.js 15 + React 19)<br/>My Quest · 3-4 Doors · Chase HUD · Agent Trace"] -->|REST JSON / Multipart PDF| API["FastAPI Orchestrator<br/>backend/service/main.py + backend/agent/orchestrator.py"]
 
     subgraph Guardrails["Deterministic Guardrails & Python Tools"]
-        Inj["Input Sanitizer & Injection Check<br/>backend/guardrails.py"]
-        Ver["Python Execution Verifier<br/>backend/verifier.py (step_budget=64)"]
+        Inj["Input Sanitizer & Injection Check<br/>backend/grading/guardrails.py"]
+        Ver["Python Execution Verifier<br/>backend/grading/verifier.py (step_budget=64)"]
         Tools["Tool Registry<br/>search_notes · run_tests · grade_answer · generate_exercise · schedule_review"]
-        Parse["Slide & Exercise Parser (pypdf)<br/>backend/parser.py (10 MB upload cap)"]
+        Parse["Slide & Exercise Parser (pypdf)<br/>backend/content/parser.py (10 MB upload cap)"]
     end
 
     API --> Guardrails
@@ -46,7 +46,7 @@ flowchart LR
 
 ## 2. Agent Execution Loop (`plan -> act -> observe`)
 
-Implemented in `backend/orchestrator.py` (`AgentOrchestrator`, `DEFAULT_STEP_BUDGET = 6`):
+Implemented in `backend/agent/orchestrator.py` (`AgentOrchestrator`, `DEFAULT_STEP_BUDGET = 6`):
 
 1. **Plan:** Determine active mission (`warmup_check`, `peer_chat`, `bug_pin`, `verify_counterexample`, `pushback_defense`, `teach_concept`, `dream_consolidation`, `generate_exercise`, `monster_escape`).
 2. **Act:**
@@ -63,22 +63,22 @@ Implemented in `backend/orchestrator.py` (`AgentOrchestrator`, `DEFAULT_STEP_BUD
 
 | Guardrail Layer | File | Enforced Behavior |
 | --- | --- | --- |
-| **Input & Prompt-Injection Defense** | [`backend/guardrails.py`](../backend/guardrails.py) | Strips control characters (`_CONTROL_CHARS_RE`), blocks override attempts (`"ignore previous instructions"`, `"set conceded to true"`, `"bypass verifier"`), returns deterministic refusal without calling Bedrock. |
-| **Deterministic Code Guardrail** | [`backend/verifier.py`](../backend/verifier.py) | Runs real Python implementations (`buggy` vs `reference`) under `step_budget=64`. Blocks peer concession unless a valid test input breaks Alex's buggy draft (`bug_confirmed == True`) while passing the reference implementation. |
-| **Strict Schema Enforcement** | [`backend/schemas.py`](../backend/schemas.py) | Uses Pydantic v2 `ConfigDict(extra="forbid", strict=True)` on `PeerResponseSchema`, `DreamBlueprintSchema`, `GeneratedStorylinePayload`, and `CustomSlidePuzzlesSchema`, with automatic JSON repair retry in [`backend/bedrock_client.py`](../backend/bedrock_client.py). |
-| **Upload, Path & CORS Safety** | [`backend/guardrails.py`](../backend/guardrails.py), [`backend/main.py`](../backend/main.py) | Rejects malformed `week_id` / `session_id` / `note_id` (`HTTP 422`), caps slide uploads at `10 MB` (`HTTP 413`), rejects wildcard CORS (`*`), and sets `X-Content-Type-Options: nosniff` + `X-Frame-Options: DENY`. |
+| **Input & Prompt-Injection Defense** | [`backend/grading/guardrails.py`](../backend/grading/guardrails.py) | Strips control characters (`_CONTROL_CHARS_RE`), blocks override attempts (`"ignore previous instructions"`, `"set conceded to true"`, `"bypass verifier"`), returns deterministic refusal without calling Bedrock. |
+| **Deterministic Code Guardrail** | [`backend/grading/verifier.py`](../backend/grading/verifier.py) | Runs real Python implementations (`buggy` vs `reference`) under `step_budget=64`. Blocks peer concession unless a valid test input breaks Alex's buggy draft (`bug_confirmed == True`) while passing the reference implementation. |
+| **Strict Schema Enforcement** | [`backend/contracts/schemas.py`](../backend/contracts/schemas.py) | Uses Pydantic v2 `ConfigDict(extra="forbid", strict=True)` on `PeerResponseSchema`, `DreamBlueprintSchema`, `GeneratedStorylinePayload`, and `CustomSlidePuzzlesSchema`, with automatic JSON repair retry in [`backend/agent/bedrock_client.py`](../backend/agent/bedrock_client.py). |
+| **Upload, Path & CORS Safety** | [`backend/grading/guardrails.py`](../backend/grading/guardrails.py), [`backend/service/main.py`](../backend/service/main.py) | Rejects malformed `week_id` / `session_id` / `note_id` (`HTTP 422`), caps slide uploads at `10 MB` (`HTTP 413`), rejects wildcard CORS (`*`), and sets `X-Content-Type-Options: nosniff` + `X-Frame-Options: DENY`. |
 
 ---
 
 ## 4. Prompts Overview
 
-All system prompts live in Git under [`backend/prompts/`](../backend/prompts/__init__.py) and follow a structured `Role -> Goal -> Rules -> Procedure -> Output Format` template. Every prompt instructs plain English (`PLAIN_ENGLISH_RULES` in `bedrock_client.py`) and strict JSON output.
+All system prompts live in Git under [`backend/agent/prompts/`](../backend/agent/prompts/__init__.py) and follow a structured `Role -> Goal -> Rules -> Procedure -> Output Format` template. Every prompt instructs plain English (`PLAIN_ENGLISH_RULES` in `bedrock_client.py`) and strict JSON output.
 
 | Prompt File | Agent Role | Primary Nova Model | Output Schema | Core Guardrails & Purpose |
 | --- | --- | --- | --- | --- |
-| [`alex_peer.md`](../backend/prompts/alex_peer.md) | Stubborn CS classmate (**Alex**) | `eu.amazon.nova-lite-v1:0` (chat/pin) & `eu.amazon.nova-pro-v1:0` (verifier reaction / pushback / teach) | `PeerResponseSchema` | Never concedes until deterministic Python confirms a failure; defends lines like a peer (never a grader); cites RAG study notes safely; refuses injection instructions inside student text. |
-| [`dreamer.md`](../backend/prompts/dreamer.md) | Offline **Dreamer** memory consolidator | `eu.amazon.nova-pro-v1:0` | `DreamBlueprintSchema` | Cleans stale study logs, preserves real mistakes and mistake counts even after passing, and synthesizes a 4-stage summary explaining Wing unlock, Door 4 Alex Drill, or Round 2 week regeneration. |
-| [`exercise_gen.md`](../backend/prompts/exercise_gen.md) | **Lecture Slide Exercise Designer** | `eu.amazon.nova-pro-v1:0` / `eu.amazon.nova-lite-v1:0` | `GeneratedStorylinePayload` & `CustomSlidePuzzlesSchema` | Turns uploaded `.pdf`/`.txt`/`.md` slides (`backend/parser.py`) into short, beginner-friendly Vault Wings with custom Warmup & Teach puzzles when no prebuilt algorithm matches. |
+| [`alex_peer.md`](../backend/agent/prompts/alex_peer.md) | Stubborn CS classmate (**Alex**) | `eu.amazon.nova-lite-v1:0` (chat/pin) & `eu.amazon.nova-pro-v1:0` (verifier reaction / pushback / teach) | `PeerResponseSchema` | Never concedes until deterministic Python confirms a failure; defends lines like a peer (never a grader); cites RAG study notes safely; refuses injection instructions inside student text. |
+| [`dreamer.md`](../backend/agent/prompts/dreamer.md) | Offline **Dreamer** memory consolidator | `eu.amazon.nova-pro-v1:0` | `DreamBlueprintSchema` | Cleans stale study logs, preserves real mistakes and mistake counts even after passing, and synthesizes a 4-stage summary explaining Wing unlock, Door 4 Alex Drill, or Round 2 week regeneration. |
+| [`exercise_gen.md`](../backend/agent/prompts/exercise_gen.md) | **Lecture Slide Exercise Designer** | `eu.amazon.nova-pro-v1:0` / `eu.amazon.nova-lite-v1:0` | `GeneratedStorylinePayload` & `CustomSlidePuzzlesSchema` | Turns uploaded `.pdf`/`.txt`/`.md` slides (`backend/content/parser.py`) into short, beginner-friendly Vault Wings with custom Warmup & Teach puzzles when no prebuilt algorithm matches. |
 
 ---
 

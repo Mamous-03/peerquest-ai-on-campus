@@ -15,15 +15,15 @@ import urllib.request
 
 import uvicorn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import backend.main as main_module
-from backend.parser import extract_course_signals, extract_document_text
-from backend.schemas import StepLogEntry, TraceStepSubmission
-from backend.storage import PeerQuestStore, _from_ddb, _to_ddb
-from backend.verifier import (
+import backend.service.main as main_module
+from backend.content.parser import extract_course_signals, extract_document_text
+from backend.contracts.schemas import StepLogEntry, TraceStepSubmission
+from backend.persistence.storage import PeerQuestStore, _from_ddb, _to_ddb
+from backend.grading.verifier import (
     grade_patch_mission,
     grade_teach_mission,
     grade_trace_mission,

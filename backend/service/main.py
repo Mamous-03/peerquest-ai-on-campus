@@ -15,13 +15,13 @@ from dotenv import dotenv_values
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.bedrock_client import PeerQuestBedrockClient
-from backend.guardrails import sanitize_cors_origins, sanitize_text, validate_safe_id
-from backend.orchestrator import AgentOrchestrator
-from backend.parser import MAX_UPLOAD_BYTES, extract_course_signals, extract_document_text
-from backend.prompts import list_prompt_files
-from backend.story_art import generate_unique_wing_png
-from backend.schemas import (
+from backend.agent.bedrock_client import PeerQuestBedrockClient
+from backend.grading.guardrails import sanitize_cors_origins, sanitize_text, validate_safe_id
+from backend.agent.orchestrator import AgentOrchestrator
+from backend.content.parser import MAX_UPLOAD_BYTES, extract_course_signals, extract_document_text
+from backend.agent.prompts import list_prompt_files
+from backend.content.story_art import generate_unique_wing_png
+from backend.contracts.schemas import (
     AgentTraceEntrySchema,
     AgentTracesResponse,
     BlindSpotSchema,
@@ -92,9 +92,10 @@ from backend.schemas import (
     WeaknessSignalsSchema,
     WeeksOverviewResponse,
 )
-from backend.storage import ENV_PATH, PeerQuestStore, utc_now_iso
-from backend.tools import TOOL_SPECS, search_notes
-from backend.verifier import (
+from backend.paths import REPO_ROOT
+from backend.persistence.storage import ENV_PATH, PeerQuestStore, utc_now_iso
+from backend.grading.tools import TOOL_SPECS, search_notes
+from backend.grading.verifier import (
     _patch_spec,
     _teach_spec,
     build_patch_puzzle,
@@ -110,7 +111,6 @@ from backend.verifier import (
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("peerquest.api")
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT_PATH = REPO_ROOT / "content" / "chapters.json"
 FRONTEND_STORY_DIR = REPO_ROOT / "frontend" / "public" / "story"
 

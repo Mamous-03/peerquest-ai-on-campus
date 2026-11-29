@@ -13,9 +13,10 @@ from botocore.exceptions import ClientError
 from dotenv import dotenv_values
 from pydantic import BaseModel, ValidationError
 
-from backend.guardrails import sanitize_text
-from backend.prompts import load_prompt
-from backend.schemas import (
+from backend.paths import ENV_PATH
+from backend.grading.guardrails import sanitize_text
+from backend.agent.prompts import load_prompt
+from backend.contracts.schemas import (
     BlindSpotSchema,
     CustomSlidePuzzlesSchema,
     CustomTeachSpecSchema,
@@ -32,7 +33,6 @@ from backend.schemas import (
     VerifierResultSchema,
 )
 
-ENV_PATH = Path(__file__).resolve().parent / ".env"
 logger = logging.getLogger(__name__)
 
 ALLOWED_REGION = "eu-central-1"

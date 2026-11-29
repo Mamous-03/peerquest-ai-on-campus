@@ -3,14 +3,14 @@
 from typing import Any, Optional
 import uuid
 
-from backend.bedrock_client import PeerQuestBedrockClient
-from backend.guardrails import (
+from backend.agent.bedrock_client import PeerQuestBedrockClient
+from backend.grading.guardrails import (
     enforce_peer_output,
     is_prompt_injection,
     prompt_injection_refusal,
     sanitize_text,
 )
-from backend.schemas import (
+from backend.contracts.schemas import (
     AgentTraceEntrySchema,
     BlindSpotSchema,
     CustomTeachSpecSchema,
@@ -21,9 +21,9 @@ from backend.schemas import (
     PrunedLogSchema,
     VerifierResultSchema,
 )
-from backend.storage import PeerQuestStore, utc_now_iso
-from backend.tools import grade_answer, run_tests, search_notes
-from backend.verifier import can_peer_concede
+from backend.persistence.storage import PeerQuestStore, utc_now_iso
+from backend.grading.tools import grade_answer, run_tests, search_notes
+from backend.grading.verifier import can_peer_concede
 
 DEFAULT_STEP_BUDGET = 6
 

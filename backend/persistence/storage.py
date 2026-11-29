@@ -15,15 +15,14 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import dotenv_values
 
-from backend.schemas import (
+from backend.paths import ENV_PATH
+from backend.contracts.schemas import (
     DreamHistoryItemSchema,
     NoteUploadResponse,
     StepLogEntry,
 )
 
 logger = logging.getLogger("peerquest.storage")
-
-ENV_PATH = Path(__file__).resolve().parent / ".env"
 
 ALLOWED_REGION = "eu-central-1"
 DEFAULT_DYNAMODB_TABLE = "team11-peerquest-memory"

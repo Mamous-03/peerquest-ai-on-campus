@@ -20,7 +20,7 @@ This document defines the HTTP API contract between `/backend` (`FastAPI`) and `
 - **Start Server Command (Windows PowerShell from repo root):**
 
 ```powershell
-backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000
+backend\.venv\Scripts\python.exe -m uvicorn backend.service.main:app --reload --port 8000
 ```
 
 ## Identifiers and Aliases
@@ -289,7 +289,7 @@ Drops a Red Pin on a 1-indexed line with a Concept Tool tag and student explanat
 
 ### 5. `POST /session/verify`
 
-Runs the student's counterexample in the deterministic Python Code Verifier (`backend/verifier.py`).
+Runs the student's counterexample in the deterministic Python Code Verifier (`backend/grading/verifier.py`).
 
 - Requires `pin_verified == true` (otherwise returns `409 Conflict`).
 - If the input **passes** Alex's buggy code (e.g. `array: [2, 4, 6, 8], target: 6`), the Code Guardrail sets `guardrail_blocked_concession = true` and blocks Alex from conceding.
@@ -1011,7 +1011,7 @@ Runs the lightweight `search_notes` RAG tool across the learner's stored S3 or m
 
 ### 25. `GET /agent/traces/{learner_id}`
 
-Returns the registered Reply agent tools (`search_notes`, `run_tests`, `grade_answer`, `generate_exercise`, `schedule_review`), Git-versioned prompt template paths (`backend/prompts/*.md`), and recent `plan -> act -> observe` orchestrator trace entries.
+Returns the registered Reply agent tools (`search_notes`, `run_tests`, `grade_answer`, `generate_exercise`, `schedule_review`), Git-versioned prompt template paths (`backend/agent/prompts/*.md`), and recent `plan -> act -> observe` orchestrator trace entries.
 
 ---
 

@@ -2,7 +2,7 @@
 
 from typing import Any, Optional
 
-from backend.schemas import (
+from backend.contracts.schemas import (
     PatchBlockSchema,
     PatchConditionOptionSchema,
     PatchPuzzleSchema,

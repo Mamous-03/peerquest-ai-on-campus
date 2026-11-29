@@ -3,9 +3,9 @@
 import re
 from typing import Any, Literal, Optional
 
-from backend.schemas import PatchTestCaseResult, VerifierResultSchema
-from backend.storage import PeerQuestStore
-from backend.verifier import (
+from backend.contracts.schemas import PatchTestCaseResult, VerifierResultSchema
+from backend.persistence.storage import PeerQuestStore
+from backend.grading.verifier import (
     _patch_spec,
     grade_patch_mission,
     grade_teach_mission,

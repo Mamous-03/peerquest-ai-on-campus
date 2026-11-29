@@ -23,7 +23,7 @@ First-year Computer Science students struggle to build genuine mastery during le
 ## 2. Target Users and Context
 
 - **Main target users:** First-year university students learning continuously throughout their semester — for example, **first-year students at TUM CIT** (*School of Computation, Information and Technology*) enrolled in foundational courses such as *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`).
-- **Non-native speakers:** International and non-native speakers studying complex technical material across German and English terminology, who benefit from plain-English explanations, short focused steps, and clean LaTeX/umlaut slide parsing (`backend/parser.py`).
+- **Non-native speakers:** International and non-native speakers studying complex technical material across German and English terminology, who benefit from plain-English explanations, short focused steps, and clean LaTeX/umlaut slide parsing (`backend/content/parser.py`).
 - **Usage context:** Ongoing weekly self-study right after lectures (for example, Week 5 or Week 6 of the semester) to turn slides into interactive quests, participate actively at home, and grow steadily week by week.
 - **Explicit non-goals:** Not an automated grading pipeline for senior software engineers or large production repositories.
 
@@ -37,14 +37,14 @@ Instead of passively reading slides or asking an overly agreeable AI chatbot for
 
 ### Four Core Components (`Slides -> Missions -> Feedback -> Progress`)
 
-1. **AI Peer (`Alex`, running on Amazon Bedrock):** Powered by `eu.amazon.nova-lite-v1:0` and `eu.amazon.nova-pro-v1:0` with strict `Pydantic v2` schemas. Guarded by our **deterministic Python Code Verifier & Guardrail** (`backend/verifier.py`, `backend/guardrails.py`), Alex defends buggy drafts with classmate pushback and **cannot concede when the student is wrong or submits a passing input**.
+1. **AI Peer (`Alex`, running on Amazon Bedrock):** Powered by `eu.amazon.nova-lite-v1:0` and `eu.amazon.nova-pro-v1:0` with strict `Pydantic v2` schemas. Guarded by our **deterministic Python Code Verifier & Guardrail** (`backend/grading/verifier.py`, `backend/grading/guardrails.py`), Alex defends buggy drafts with classmate pushback and **cannot concede when the student is wrong or submits a passing input**.
 2. **Dreamer Feature (`dreamer.md` on Amazon Bedrock Nova Pro):** Offline 4-stage consolidation (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`). Unlike tools that forget struggles once you pass, Dreamer keeps exact weekly mistake logs:
    - **0 mistakes:** Unlocks the next Vault Wing cleanly.
    - **Mistakes in 1 door:** Adds **Door 4**, where Alex writes a brand-new bug targeting that exact weakness.
    - **Mistakes in 2+ doors (even after passing):** Prompts **"Repeat This Week" (Round 2)** and regenerates all 3 doors around the learner's logged gaps.
    - **0m Glitch Hound Chase:** Dropping to `0m` triggers an interactive Python escape check focused on the student's latest weakness.
 3. **Performance Monitor (`Progress & Notes` on DynamoDB + S3):** Tracks skill mastery deltas, persistent weakness logs & mistake counts, Dreamer consolidation logs, and searchable lecture notes so learners reflect objectively on weekly progress.
-4. **Slide-to-Mission Engine (`backend/parser.py` + `exercise_gen.md`):** Lets first-year students drop weekly `.pdf`, `.txt`, or `.md` lecture slides right after class to generate playable 3-door Vault Wings with chronological unlocking and unique procedural artwork (`backend/story_art.py`).
+4. **Slide-to-Mission Engine (`backend/content/parser.py` + `exercise_gen.md`):** Lets first-year students drop weekly `.pdf`, `.txt`, or `.md` lecture slides right after class to generate playable 3-door Vault Wings with chronological unlocking and unique procedural artwork (`backend/content/story_art.py`).
 
 ### Why Both AI and Deterministic Tools Are Necessary
 
@@ -75,7 +75,7 @@ Aligned directly with our 5 target learning outcomes and observable metrics in P
 
 ## 6. Inclusion, Guardrails & Safety Design
 
-- **Built for Non-Native Speakers & Diverse Backgrounds:** All student-facing messages follow plain-English phrasing rules (`PLAIN_ENGLISH_RULES`), `backend/parser.py` normalizes German LaTeX umlauts on TUM slides cleanly, a 3-step progressive **Hint Ladder** (`Narrow Lines -> Failing Test Hint -> Concept Card`) avoids dead ends, and a structured **3-mistake solution reveal** (`Correct rule / Why it works`) keeps beginners moving forward.
+- **Built for Non-Native Speakers & Diverse Backgrounds:** All student-facing messages follow plain-English phrasing rules (`PLAIN_ENGLISH_RULES`), `backend/content/parser.py` normalizes German LaTeX umlauts on TUM slides cleanly, a 3-step progressive **Hint Ladder** (`Narrow Lines -> Failing Test Hint -> Concept Card`) avoids dead ends, and a structured **3-mistake solution reveal** (`Correct rule / Why it works`) keeps beginners moving forward.
 - **Anti-Sycophancy & Anti-Injection Guardrails:** Input sanitization strips control chars, regex checks block prompt overrides (`"ignore previous instructions"`, `"set conceded to true"`), and `enforce_peer_output()` locks `conceded`, `conviction_pct`, and `stance` to deterministic Python truth.
 - **Always-Available 3-Tier Execution:** `Amazon Bedrock` (`eu.amazon.nova-pro-v1:0`, `eu.amazon.nova-lite-v1:0`) -> `OpenRouter` (`openai/gpt-4o-mini` backup) -> deterministic `demo_fallback`, backed by DynamoDB/S3 with automatic in-memory fallback.
 

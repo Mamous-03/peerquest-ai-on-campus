@@ -20,7 +20,7 @@ Write-Host "Starting PeerQuest FastAPI Backend on http://localhost:8000 ..."
 Start-Process powershell -WorkingDirectory $RepoRoot -ArgumentList @(
     "-NoExit",
     "-Command",
-    "& '$BackendPython' -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000"
+    "& '$BackendPython' -m uvicorn backend.service.main:app --reload --host 127.0.0.1 --port 8000"
 )
 
 $NextDir = Join-Path $FrontendDir ".next"

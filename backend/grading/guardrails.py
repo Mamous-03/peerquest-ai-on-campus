@@ -3,7 +3,7 @@
 import re
 from typing import Iterable
 
-from backend.schemas import PeerResponseSchema
+from backend.contracts.schemas import PeerResponseSchema
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")

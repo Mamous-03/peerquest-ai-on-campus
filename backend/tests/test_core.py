@@ -13,13 +13,13 @@ import urllib.request
 from pydantic import ValidationError
 import uvicorn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from backend.bedrock_client import PeerQuestBedrockClient, parse_json_object
-from backend.main import app
-from backend.schemas import (
+from backend.agent.bedrock_client import PeerQuestBedrockClient, parse_json_object
+from backend.service.main import app
+from backend.contracts.schemas import (
     BlindSpotSchema,
     DreamBlueprintSchema,
     PeerResponseSchema,
@@ -28,7 +28,7 @@ from backend.schemas import (
     StepLogEntry,
     VerifyRequest,
 )
-from backend.verifier import can_peer_concede, verify_counterexample
+from backend.grading.verifier import can_peer_concede, verify_counterexample
 
 
 def _assert(condition: bool, message: str) -> None:

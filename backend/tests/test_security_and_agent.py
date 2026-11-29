@@ -13,15 +13,15 @@ import urllib.request
 
 import uvicorn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import backend.main as main_module
-from backend.guardrails import is_prompt_injection, sanitize_cors_origins, validate_safe_id
-from backend.parser import MAX_UPLOAD_BYTES, extract_document_text
-from backend.prompts import list_prompt_files, load_prompt
-from backend.storage import PeerQuestStore
+import backend.service.main as main_module
+from backend.grading.guardrails import is_prompt_injection, sanitize_cors_origins, validate_safe_id
+from backend.content.parser import MAX_UPLOAD_BYTES, extract_document_text
+from backend.agent.prompts import list_prompt_files, load_prompt
+from backend.persistence.storage import PeerQuestStore
 
 
 def _assert(condition: bool, message: str) -> None:

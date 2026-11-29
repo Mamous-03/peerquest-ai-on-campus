@@ -13,13 +13,13 @@ import urllib.request
 
 import uvicorn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import backend.main as main_module
-from backend.storage import PeerQuestStore
-from backend.verifier import grade_patch_mission, grade_teach_mission, verify_counterexample
+import backend.service.main as main_module
+from backend.persistence.storage import PeerQuestStore
+from backend.grading.verifier import grade_patch_mission, grade_teach_mission, verify_counterexample
 
 
 def _assert(condition: bool, message: str) -> None:

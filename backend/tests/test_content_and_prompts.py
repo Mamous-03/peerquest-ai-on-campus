@@ -11,13 +11,13 @@ from urllib.error import HTTPError
 
 from botocore.exceptions import ClientError
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.bedrock_client import PeerQuestBedrockClient
-from backend.schemas import HintStepSchema, PeerResponseSchema, PresetCaseSchema
-from backend.verifier import can_peer_concede, verify_counterexample
+from backend.agent.bedrock_client import PeerQuestBedrockClient
+from backend.contracts.schemas import HintStepSchema, PeerResponseSchema, PresetCaseSchema
+from backend.grading.verifier import can_peer_concede, verify_counterexample
 
 PACK = json.loads((ROOT / "content" / "chapters.json").read_text(encoding="utf-8"))
 
@@ -121,7 +121,7 @@ class ContentAndPromptTests(unittest.TestCase):
                 raise runtime_error
 
         client = PeerQuestBedrockClient(bedrock_runtime=FailingRuntime())
-        with self.assertLogs("backend.bedrock_client", level="ERROR") as captured:
+        with self.assertLogs("backend.agent.bedrock_client", level="ERROR") as captured:
             reply, source, _ = generate_pin(client)
         logs = " ".join(captured.output)
         self.assertIn("AccessDeniedException", logs)
@@ -149,8 +149,8 @@ class ContentAndPromptTests(unittest.TestCase):
             BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
             for content in [invalid, valid.model_dump_json()]
         ]
-        with patch("backend.bedrock_client.urlopen", side_effect=responses) as send:
-            with self.assertLogs("backend.bedrock_client", level="WARNING"):
+        with patch("backend.agent.bedrock_client.urlopen", side_effect=responses) as send:
+            with self.assertLogs("backend.agent.bedrock_client", level="WARNING"):
                 reply, source, model = generate_pin(client)
         self.assertEqual((reply, source, model), (valid, "openrouter", "example/model"))
         self.assertEqual(send.call_count, 2)
@@ -201,8 +201,8 @@ class ContentAndPromptTests(unittest.TestCase):
         ok_body = BytesIO(
             json.dumps({"choices": [{"message": {"content": valid.model_dump_json()}}]}).encode()
         )
-        with patch("backend.bedrock_client.urlopen", return_value=ok_body) as send:
-            with self.assertLogs("backend.bedrock_client", level="WARNING") as captured:
+        with patch("backend.agent.bedrock_client.urlopen", return_value=ok_body) as send:
+            with self.assertLogs("backend.agent.bedrock_client", level="WARNING") as captured:
                 reply, source, model = generate_pin(client)
         logs = " ".join(captured.output)
         self.assertEqual((reply, source, model), (valid, "openrouter", "openai/gpt-4o-mini"))
@@ -218,8 +218,8 @@ class ContentAndPromptTests(unittest.TestCase):
             {},
             None,
         )
-        with patch("backend.bedrock_client.urlopen", side_effect=http_err):
-            with self.assertLogs("backend.bedrock_client", level="WARNING") as captured_down:
+        with patch("backend.agent.bedrock_client.urlopen", side_effect=http_err):
+            with self.assertLogs("backend.agent.bedrock_client", level="WARNING") as captured_down:
                 reply_fb, source_fb, model_fb = generate_pin(client)
         logs_down = " ".join(captured_down.output)
         self.assertEqual(source_fb, "demo_fallback")

@@ -6,7 +6,7 @@ Next.js 15 App Router dashboard for **PeerQuest · Escape the Glitch Vault** (`S
 
 1. Start the FastAPI backend on `http://127.0.0.1:8000` (from the repository root):
    ```powershell
-   backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+   backend\.venv\Scripts\python.exe -m uvicorn backend.service.main:app --reload --host 127.0.0.1 --port 8000
    ```
 2. Install and start the frontend on `http://localhost:3000`:
    ```powershell

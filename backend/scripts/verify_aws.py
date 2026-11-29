@@ -7,7 +7,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import dotenv_values, load_dotenv
 
-ENV_PATH = Path(__file__).resolve().parent / ".env"
+ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
 
 MODELS = [
     "eu.amazon.nova-pro-v1:0",

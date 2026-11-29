@@ -43,10 +43,10 @@ Every required and optional item from the **Before You Hand In** checklist lives
 - **Problem:** Studying alone feels boring and drains motivation; students arrive with different prior backgrounds; lecture slides often lack detail or practical examples; large-hall participation stays uneven; passive slide reading builds no reflection process skills; and standard AI tutors are overly empathetic (*even if we are wrong, AI still says we are right*).
 - **Learning Goal & Expected Benefit:** Turn weekly lecture slides into an adventure game (`Slides -> Missions`) where students learn better by teaching a confident-but-flawed AI mate. Fosters critical thinking and active reflection process skills, helps non-native speakers with plain-English explanations, raises motivation and subject evaluation feedback, and builds deeper mastery for better course grades.
 - **Core Components & Role of the AI Agents + Deterministic Guardrails:**
-  1. **AI Peer (`Alex` in `alex_peer.md` on Amazon Bedrock Nova Lite / Nova Pro):** Teams up as a confident-but-flawed classmate defending buggy code. Strictly blocked by `backend/verifier.py` + `backend/guardrails.py` from agreeing when the student is wrong or submits a passing input—forcing real counterexamples and one pushback defense.
+  1. **AI Peer (`Alex` in `alex_peer.md` on Amazon Bedrock Nova Lite / Nova Pro):** Teams up as a confident-but-flawed classmate defending buggy code. Strictly blocked by `backend/grading/verifier.py` + `backend/grading/guardrails.py` from agreeing when the student is wrong or submits a passing input—forcing real counterexamples and one pushback defense.
   2. **Dreamer Feature (`dreamer.md` on Amazon Bedrock Nova Pro):** Runs 4-stage offline consolidation (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`). Keeps exact mistake counts **even after passing**, unlocking the next wing cleanly (`0` mistakes), adding a targeted **Door 4 Alex Drill** (`1` door mistake), or triggering **Round 2 Week Regeneration** (`2+` door mistakes).
   3. **Performance Monitor (`/progress` on DynamoDB + S3):** Tracks Skill Mastery deltas, persistent Logged Weaknesses & Mistake Counts, Dreamer logs, and searchable lecture notes so learners reflect on steady weekly growth.
-  4. **Slide-to-Mission Engine (`backend/parser.py` + `exercise_gen.md`):** Converts weekly `.pdf` / `.txt` / `.md` slides into chronological Vault Wings with custom Warmup & Teach puzzles and unique procedural artwork (`backend/story_art.py`).
+  4. **Slide-to-Mission Engine (`backend/content/parser.py` + `exercise_gen.md`):** Converts weekly `.pdf` / `.txt` / `.md` slides into chronological Vault Wings with custom Warmup & Teach puzzles and unique procedural artwork (`backend/content/story_art.py`).
 
 ---
 
@@ -71,8 +71,8 @@ Copy-Item backend\.env.example backend\.env
 > **Note:** Never commit `backend/.env`. All `.env` files are excluded via `.gitignore`.  
 > If configuring live AWS in `eu-central-1`, initialize the `team11-peerquest-memory` table and `team11-peerquest-notes` bucket once:
 > ```powershell
-> backend\.venv\Scripts\python.exe backend\setup_aws.py
-> backend\.venv\Scripts\python.exe backend\verify_aws.py
+> backend\.venv\Scripts\python.exe backend\scripts\setup_aws.py
+> backend\.venv\Scripts\python.exe backend\scripts\verify_aws.py
 > ```
 
 ### 2. Install Frontend Dependencies & Start Both Servers
@@ -86,7 +86,7 @@ npm --prefix frontend install
 **Option B — Manual two-terminal launch (Windows / macOS / Linux):**
 ```bash
 # Terminal 1 (Backend FastAPI on http://127.0.0.1:8000)
-backend/.venv/Scripts/python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+backend/.venv/Scripts/python -m uvicorn backend.service.main:app --reload --host 127.0.0.1 --port 8000
 # (On macOS/Linux use backend/.venv/bin/python)
 
 # Terminal 2 (Frontend Next.js on http://localhost:3000)
@@ -98,11 +98,11 @@ Open **http://localhost:3000** (API docs at `http://localhost:8000/docs`).
 ### 3. Run Automated Verification Suites
 
 ```powershell
-.\backend\.venv\Scripts\python.exe backend\test_core.py
-.\backend\.venv\Scripts\python.exe backend\test_content_and_prompts.py
-.\backend\.venv\Scripts\python.exe backend\test_security_and_agent.py
-.\backend\.venv\Scripts\python.exe backend\test_storage.py
-.\backend\.venv\Scripts\python.exe backend\test_dreamer_weakness.py
+.\backend\.venv\Scripts\python.exe backend\tests\test_core.py
+.\backend\.venv\Scripts\python.exe backend\tests\test_content_and_prompts.py
+.\backend\.venv\Scripts\python.exe backend\tests\test_security_and_agent.py
+.\backend\.venv\Scripts\python.exe backend\tests\test_storage.py
+.\backend\.venv\Scripts\python.exe backend\tests\test_dreamer_weakness.py
 cd frontend; npx tsc --noEmit; npm run build
 ```
 
@@ -144,7 +144,7 @@ Use the top bar **Demo Student** dropdown (`Maya` vs `Jonas`) and **Reset Demo**
 
 | Part | Status | Notes |
 | --- | --- | --- |
-| Python Code Verifier (`backend/verifier.py`) | **Functional** | Runs Alex's buggy code and the reference implementation on the learner's input; decides whether a bug is proven. |
+| Python Code Verifier (`backend/grading/verifier.py`) | **Functional** | Runs Alex's buggy code and the reference implementation on the learner's input; decides whether a bug is proven. |
 | Alex, Dreamer, Exercise Designer on Amazon Bedrock Nova | **Functional** (with AWS keys) | Live calls to `eu.amazon.nova-pro-v1:0` / `eu.amazon.nova-lite-v1:0`, OpenRouter as backup. |
 | Offline mode (no keys) | **Fallback** | Alex and Dreamer use deterministic scripted replies; all guardrails, grading and Dreamer routing still run for real. |
 | DynamoDB memory + S3 notes | **Functional** (with AWS keys) | Without keys, storage switches to in-memory automatically (data is lost on restart). |
@@ -156,10 +156,10 @@ Use the top bar **Demo Student** dropdown (`Maya` vs `Jonas`) and **Reset Demo**
 
 ## Level 3 Bonus Coverage
 
-- **Bonus 1 · Improvement over time:** Dreamer reads persistent per-week mistake logs (kept even after passing) and picks one of three paths: unlock next wing (0 mistakes), Door 4 targeted drill (mistakes in 1 door), or "Repeat This Week" Round 2 regeneration (2+ doors). Compare Outcome 1 vs. Outcome 3 above. Logic: `backend/main.py` Dreamer routing + `backend/prompts/dreamer.md`; tested in `backend/test_dreamer_weakness.py`.
-- **Bonus 2 · Multi-agent:** Alex (peer), Dreamer (coach), Exercise Designer (author) and the deterministic Python verifier (assessor). The orchestrator (`backend/orchestrator.py`, `plan -> act -> observe`, step budget 6) passes session state between them; on conflict the verifier always wins, so an LLM can never mark a wrong answer correct.
-- **Bonus 3 · Educational resources:** Lecture `.pdf` / `.txt` / `.md` upload (10 MB cap, safe IDs) → `backend/parser.py` → S3 notes searchable via the `search_notes` tool. Unavailable AWS falls back to memory, and oversized or invalid uploads are rejected (`HTTP 413` / `422`), covered in `test_storage.py` and `test_security_and_agent.py`.
-- **Bonus 4 · Structured outputs:** Every AI reply is validated against strict Pydantic v2 schemas (`extra="forbid", strict=True`) in `backend/schemas.py` before use. Invalid JSON triggers one repair retry, then a safe fallback. Missing fields and wrong types are tested in `test_core.py` (`test_pydantic_validation_rejections`).
+- **Bonus 1 · Improvement over time:** Dreamer reads persistent per-week mistake logs (kept even after passing) and picks one of three paths: unlock next wing (0 mistakes), Door 4 targeted drill (mistakes in 1 door), or "Repeat This Week" Round 2 regeneration (2+ doors). Compare Outcome 1 vs. Outcome 3 above. Logic: `backend/service/main.py` Dreamer routing + `backend/agent/prompts/dreamer.md`; tested in `backend/tests/test_dreamer_weakness.py`.
+- **Bonus 2 · Multi-agent:** Alex (peer), Dreamer (coach), Exercise Designer (author) and the deterministic Python verifier (assessor). The orchestrator (`backend/agent/orchestrator.py`, `plan -> act -> observe`, step budget 6) passes session state between them; on conflict the verifier always wins, so an LLM can never mark a wrong answer correct.
+- **Bonus 3 · Educational resources:** Lecture `.pdf` / `.txt` / `.md` upload (10 MB cap, safe IDs) → `backend/content/parser.py` → S3 notes searchable via the `search_notes` tool. Unavailable AWS falls back to memory, and oversized or invalid uploads are rejected (`HTTP 413` / `422`), covered in `test_storage.py` and `test_security_and_agent.py`.
+- **Bonus 4 · Structured outputs:** Every AI reply is validated against strict Pydantic v2 schemas (`extra="forbid", strict=True`) in `backend/contracts/schemas.py` before use. Invalid JSON triggers one repair retry, then a safe fallback. Missing fields and wrong types are tested in `test_core.py` (`test_pydantic_validation_rejections`).
 
 ---
 
@@ -179,7 +179,7 @@ PeerQuest is a game UI in front of a small agent loop. The browser never grades 
 
 ```mermaid
 flowchart LR
-    UI["Next.js 15 UI, frontend<br/>My Quest, Doors 1-4, Chase HUD, Agent Trace"] -->|"REST JSON and multipart PDF"| API["FastAPI orchestrator, backend/main.py<br/>plan, act, observe, step budget 6"]
+    UI["Next.js 15 UI, frontend<br/>My Quest, Doors 1-4, Chase HUD, Agent Trace"] -->|"REST JSON and multipart PDF"| API["FastAPI orchestrator, backend/service/main.py<br/>plan, act, observe, step budget 6"]
 
     subgraph ToolsGuardrails["Deterministic verifier and guardrails"]
         GR["guardrails.py<br/>Injection block, strict CORS, safe IDs"]
@@ -211,11 +211,11 @@ Full module breakdown and prompt contracts: [`docs/ARCHITECTURE_AND_PROMPTS.md`]
 | Box | What it owns |
 | --- | --- |
 | **Next.js UI** | My Quest map, Doors 1–4, the Glitch Hound chase HUD, slide upload, and the live Agent Trace drawer. It sends JSON for gameplay and multipart uploads for lecture PDFs. |
-| **FastAPI orchestrator** | `backend/main.py` plus `backend/orchestrator.py`. Each mission runs `plan -> act -> observe` with a step budget of 6, then writes an auditable trace. |
+| **FastAPI orchestrator** | `backend/service/main.py` plus `backend/agent/orchestrator.py`. Each mission runs `plan -> act -> observe` with a step budget of 6, then writes an auditable trace. |
 | **Guardrails** | `guardrails.py` strips control characters, blocks prompt-override text, checks safe IDs (`HTTP 422`), and allowlists CORS. |
 | **Verifier** | `verifier.py` executes Alex's buggy draft and the reference solution in real Python (step budget 64). `can_peer_concede()` is true only when the student's input is valid, the reference run is valid, and the buggy draft actually fails. |
 | **Notes and slides** | `parser.py` extracts text from `.pdf`, `.txt`, and `.md` (10 MB cap). `tools.py` searches those notes when Alex cites course material. |
-| **Prompts and models** | Versioned prompts in `backend/prompts/` (`alex_peer.md`, `dreamer.md`, `exercise_gen.md`). Calls go to Amazon Bedrock Nova in `eu-central-1`, then OpenRouter, then a scripted demo fallback when no keys or the cloud call fails. Every reply must match a strict Pydantic schema. |
+| **Prompts and models** | Versioned prompts in `backend/agent/prompts/` (`alex_peer.md`, `dreamer.md`, `exercise_gen.md`). Calls go to Amazon Bedrock Nova in `eu-central-1`, then OpenRouter, then a scripted demo fallback when no keys or the cloud call fails. Every reply must match a strict Pydantic schema. |
 | **Lock on the way back** | `enforce_peer_output()` overwrites `conceded`, `conviction_pct`, and `stance` with the verifier's decision before the reply reaches the UI. Agreeable wording cannot mark a passing input as a win. |
 | **DynamoDB and S3** | Profiles, weakness logs, Dreamer blueprints, and agent traces live in `team11-peerquest-memory`. Uploaded lectures live in `team11-peerquest-notes`. With no AWS keys, both switch to in-memory storage. |
 
@@ -289,9 +289,9 @@ Demo students **Maya** (clean path) and **Jonas** (mistake path), plus **Reset D
 
 | Prompt File | Agent Role | Output Contract | Key Rules Enforced |
 | --- | --- | --- | --- |
-| [`backend/prompts/alex_peer.md`](backend/prompts/alex_peer.md) | Stubborn CS classmate (`Alex`) | `PeerResponseSchema` | Never concedes until deterministic Python confirms a failure; treats student text as data only; uses plain English. |
-| [`backend/prompts/dreamer.md`](backend/prompts/dreamer.md) | Offline consolidator (`Dreamer`) | `DreamBlueprintSchema` | Prunes stale logs, preserves real weakness counts after passing, explains Door 4 drills & Round 2 regeneration. |
-| [`backend/prompts/exercise_gen.md`](backend/prompts/exercise_gen.md) | Slide Exercise Designer | `GeneratedStorylinePayload` | Builds short plain-English study weeks and slide-grounded Warmup/Teach questions from uploaded lectures. |
+| [`backend/agent/prompts/alex_peer.md`](backend/agent/prompts/alex_peer.md) | Stubborn CS classmate (`Alex`) | `PeerResponseSchema` | Never concedes until deterministic Python confirms a failure; treats student text as data only; uses plain English. |
+| [`backend/agent/prompts/dreamer.md`](backend/agent/prompts/dreamer.md) | Offline consolidator (`Dreamer`) | `DreamBlueprintSchema` | Prunes stale logs, preserves real weakness counts after passing, explains Door 4 drills & Round 2 regeneration. |
+| [`backend/agent/prompts/exercise_gen.md`](backend/agent/prompts/exercise_gen.md) | Slide Exercise Designer | `GeneratedStorylinePayload` | Builds short plain-English study weeks and slide-grounded Warmup/Teach questions from uploaded lectures. |
 
 ---
 
@@ -299,16 +299,22 @@ Demo students **Maya** (clean path) and **Jonas** (mistake path), plus **Reset D
 
 ```text
 ├── backend/
-│   ├── main.py                       # FastAPI REST API, 3-4 Door state machine, Chase HUD
-│   ├── orchestrator.py               # plan -> act -> observe agent loop & trace recorder
-│   ├── bedrock_client.py             # Bedrock Nova Pro/Lite -> OpenRouter -> Demo Fallback
-│   ├── verifier.py                   # Deterministic Python graders & counterexample engine
-│   ├── guardrails.py                 # Prompt-injection defense, schema/state locks, CORS
-│   ├── parser.py                     # pypdf / txt / md course slide & exercise extractor
-│   ├── storage.py                    # DynamoDB + S3 adapters with automatic memory fallback
-│   ├── story_art.py                  # Deterministic procedural cosmic PNG generator
-│   ├── prompts/                      # Versioned Markdown prompts in Git
-│   └── test_*.py                     # 5 automated test & guardrail verification suites
+│   ├── service/main.py               # FastAPI service: doors, chase HUD, uploads, progress
+│   ├── agent/
+│   │   ├── orchestrator.py           # plan -> act -> observe loop and trace recorder
+│   │   ├── bedrock_client.py         # Nova Pro/Lite -> OpenRouter -> demo fallback
+│   │   └── prompts/                   # alex_peer, dreamer, exercise_gen
+│   ├── grading/
+│   │   ├── verifier.py               # Real Python graders and counterexamples
+│   │   ├── guardrails.py             # Injection defense, schema locks, CORS
+│   │   └── tools.py                  # search_notes, run_tests, grade_answer
+│   ├── content/
+│   │   ├── parser.py                 # pdf / txt / md slide extractor
+│   │   └── story_art.py              # Procedural wing artwork
+│   ├── persistence/storage.py        # DynamoDB + S3, in-memory fallback
+│   ├── contracts/schemas.py          # Strict Pydantic request and response models
+│   ├── scripts/                      # setup_aws.py, verify_aws.py
+│   └── tests/                        # Five automated suites
 ├── frontend/                         # Next.js 15 + React 19 + TypeScript UI
 ├── content/                          # Base chapters, TUM IN0007 demo PDFs
 ├── docs/                             # Level 1/2 deliverables, presentation, screenshots, demo MP4/SRT

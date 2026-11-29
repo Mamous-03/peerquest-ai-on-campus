@@ -10,7 +10,7 @@ _VALID_PROMPT_RE = re.compile(r"^[a-z0-9_]+$")
 
 @lru_cache(maxsize=16)
 def load_prompt(name: str) -> str:
-    """Load a versioned Markdown prompt template from backend/prompts/."""
+    """Load a versioned Markdown prompt template from backend/agent/prompts/."""
     clean = name.strip()
     if not _VALID_PROMPT_RE.fullmatch(clean):
         raise ValueError(f"Invalid prompt name '{name}'.")
@@ -22,4 +22,4 @@ def load_prompt(name: str) -> str:
 
 def list_prompt_files() -> list[str]:
     """Return relative repository paths of versioned prompt files."""
-    return [f"backend/prompts/{path.name}" for path in sorted(PROMPTS_DIR.glob("*.md"))]
+    return [f"backend/agent/prompts/{path.name}" for path in sorted(PROMPTS_DIR.glob("*.md"))]
