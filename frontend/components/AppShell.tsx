@@ -7,7 +7,7 @@ import type { LearnerId } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
 const NAV_LINKS = [
-  { href: "/", label: "Weeks" },
+  { href: "/", label: "My Quest" },
   { href: "/progress", label: "Progress & Notes" },
 ];
 
@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     learnerId,
     setLearnerId,
     health,
+    weeksData,
     traces,
     backendOnline,
     error,
@@ -27,6 +28,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
+  const monsterDistance = weeksData?.monster_distance ?? 65;
+  const escapedVault = Boolean(weeksData?.escaped_vault);
 
   return (
     <div>
@@ -37,10 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className={menuOpen ? "topbar is-open" : "topbar"}>
         <div className="topbar-inner">
           <Link href="/" className="brand-link" onClick={() => setMenuOpen(false)}>
-            <span className="brand-badge" aria-hidden="true">
-              PQ
-            </span>
-            <span>PeerQuest</span>
+            <img src="/peerquest-logo.png" alt="PeerQuest" className="brand-logo-sm" />
           </Link>
 
           <button
@@ -72,6 +72,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="topbar-tools">
+            <span
+              className={`hound-pill ${
+                escapedVault ? "is-escaped" : monsterDistance <= 35 ? "is-danger" : ""
+              }`}
+              title="Distance ahead of The Off-by-One Glitch Hound"
+            >
+              {escapedVault ? "Vault Escaped!" : `${monsterDistance}m Lead`}
+            </span>
+
             <select
               aria-label="Active demo student"
               className="learner-select"

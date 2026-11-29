@@ -36,28 +36,87 @@ export default function WeekMissionsPage() {
   if (!week) {
     return (
       <div className="card stack">
-        <h2>Week not found</h2>
+        <h2>Wing not found</h2>
         <Link href="/" className="btn btn-navy" style={{ alignSelf: "flex-start" }}>
-          Back to All Weeks
+          Back to Escape Map
         </Link>
+      </div>
+    );
+  }
+
+  const monsterDistance = weeksData?.monster_distance ?? 55;
+  const monsterName = weeksData?.monster_name ?? "The Glitch Hound";
+  const escapedVault = Boolean(weeksData?.escaped_vault);
+  const dangerChase = monsterDistance <= 35 && !escapedVault;
+
+  if (week.locked) {
+    return (
+      <div className="stack" style={{ gap: 20 }}>
+        <div>
+          <Link href="/" className="muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+            &larr; Back to Escape Map
+          </Link>
+        </div>
+        <section className="card is-locked stack" style={{ gap: 12 }}>
+          <div className="spread">
+            <span className="badge badge-warn">{week.vault_wing ?? `Week ${week.week_number}`}</span>
+            <span className="badge badge-warn">Locked</span>
+          </div>
+          <h1>{week.title}</h1>
+          <p className="muted">
+            {week.unlock_hint ?? "Complete the prior wing to unlock these vault doors."}
+          </p>
+          <div>
+            <Link href="/" className="btn btn-green">
+              Return to Unlocked Wing &rarr;
+            </Link>
+          </div>
+        </section>
       </div>
     );
   }
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <header className="page-head">
-        <div>
-          <Link href="/" className="muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
-            &larr; All Weeks
-          </Link>
-          <h1 style={{ marginTop: 6 }}>{week.title}</h1>
-          <p className="page-sub">{week.summary}</p>
+      <section className="quest-hero">
+        <header className="page-head">
+          <div>
+            <Link href="/" className="muted" style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+              &larr; Escape Map
+            </Link>
+            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+              <span className="badge badge-green">
+                {week.vault_wing ?? `Week ${week.week_number}`}
+              </span>
+              <span className="badge">
+                {week.completed_count} / {week.total_missions} doors cleared
+              </span>
+            </div>
+            <h1 style={{ marginTop: 8 }}>{week.title}</h1>
+            {week.story_quest ? (
+              <p style={{ marginTop: 6, color: "#e9d5ff", fontWeight: 600 }}>
+                {week.story_quest}
+              </p>
+            ) : null}
+            <p className="page-sub">{week.summary}</p>
+          </div>
+        </header>
+
+        <div className="chase-hud">
+          <div className="spread">
+            <strong>{monsterName} Distance</strong>
+            <span className={`badge ${escapedVault ? "badge-pass" : dangerChase ? "badge-danger" : "badge-green"}`}>
+              {escapedVault ? "Escaped · 100m" : `${monsterDistance}m / 100m lead`}
+            </span>
+          </div>
+          <div className="chase-track">
+            <div
+              className={`chase-fill ${dangerChase ? "is-danger" : ""}`}
+              style={{ width: `${Math.max(8, Math.min(100, monsterDistance))}%` }}
+            />
+          </div>
         </div>
-        <span className="badge badge-green">
-          {week.completed_count} / {week.total_missions} completed
-        </span>
-      </header>
+      </section>
 
       {week.weakness_focus_note || (week.week_weaknesses?.length ?? 0) > 0 ? (
         <section className="card-soft" aria-label="Dreamer weakness log summary">
@@ -111,34 +170,71 @@ export default function WeekMissionsPage() {
       ) : null}
 
       <section className="missions-grid" aria-label="Week missions">
-        {week.missions.map((mission) => (
-          <article key={mission.mission_key} className="card card-fill">
-            <div className="spread">
-              <span className="badge">{mission.tool_label}</span>
-              <span className={`badge ${mission.completed ? "badge-pass" : ""}`}>
-                {mission.completed ? "Done" : "Open"}
-              </span>
-            </div>
+        {week.missions.map((mission) => {
+          const isLocked = Boolean(mission.locked);
+          return (
+            <article
+              key={mission.mission_key}
+              className={`card card-fill ${isLocked ? "is-locked" : ""}`}
+            >
+              <div className="spread">
+                <span className="badge">{mission.tool_label}</span>
+                {isLocked ? (
+                  <span className="badge badge-warn">Locked</span>
+                ) : (
+                  <span className={`badge ${mission.completed ? "badge-pass" : ""}`}>
+                    {mission.completed ? "Cleared" : "Open"}
+                  </span>
+                )}
+              </div>
 
-            <div>
-              <h2>{mission.title}</h2>
-              <p className="muted" style={{ marginTop: 6 }}>
-                {mission.summary}
-              </p>
-            </div>
+              <div>
+                {mission.quest_title ? (
+                  <p className="muted" style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 4 }}>
+                    {mission.quest_title}
+                  </p>
+                ) : null}
+                <h2>{mission.title}</h2>
+                {mission.story_beat ? (
+                  <p style={{ marginTop: 6, fontSize: "0.9rem", color: "#e9d5ff" }}>
+                    {mission.story_beat}
+                  </p>
+                ) : null}
+                <p className="muted" style={{ marginTop: 6 }}>
+                  {mission.summary}
+                </p>
+              </div>
 
-            <div className="card-footer-action">
-              <Link
-                href={`/week/${week.week_id}/mission/${mission.mission_number}`}
-                className={`btn btn-block ${mission.completed ? "btn-outline" : "btn-green"}`}
-              >
-                {mission.completed
-                  ? `Replay Mission ${mission.mission_number}`
-                  : `Start Mission ${mission.mission_number}`}
-              </Link>
-            </div>
-          </article>
-        ))}
+              <div className="card-footer-action">
+                {isLocked ? (
+                  <div className="stack" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-block"
+                      disabled
+                    >
+                      Locked Door
+                    </button>
+                    {mission.unlock_hint ? (
+                      <p className="muted" style={{ fontSize: "0.82rem", textAlign: "center" }}>
+                        {mission.unlock_hint}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Link
+                    href={`/week/${week.week_id}/mission/${mission.mission_number}`}
+                    className={`btn btn-block ${mission.completed ? "btn-outline" : "btn-green"}`}
+                  >
+                    {mission.completed
+                      ? `Replay Door ${mission.mission_number}`
+                      : `Open Door ${mission.mission_number}`}
+                  </Link>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </section>
     </div>
   );

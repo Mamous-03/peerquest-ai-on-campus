@@ -92,6 +92,10 @@ export interface SimpleMission {
   summary: string;
   tool_label: string;
   completed: boolean;
+  locked?: boolean;
+  unlock_hint?: string | null;
+  quest_title?: string;
+  story_beat?: string;
   chapter_id: string;
   algorithm: string;
 }
@@ -106,6 +110,10 @@ export interface SimpleWeek {
   chapter_id: string;
   completed_count: number;
   total_missions: number;
+  locked?: boolean;
+  unlock_hint?: string | null;
+  story_quest?: string;
+  vault_wing?: string;
   is_custom: boolean;
   is_custom_warmup?: boolean;
   regeneration_count?: number;
@@ -130,6 +138,10 @@ export interface WeeksOverviewResponse {
   s3_ready: boolean;
   weeks: SimpleWeek[];
   recommended_week_id: string;
+  storyline_title?: string;
+  monster_name?: string;
+  monster_distance?: number;
+  escaped_vault?: boolean;
   updated_at_utc: string;
 }
 
@@ -139,6 +151,7 @@ export interface WarmupSubmitResponse {
   test_results: PatchTestCaseResult[];
   feedback: string;
   completed_missions: string[];
+  monster_distance?: number;
   trace_id: string;
 }
 
@@ -279,6 +292,8 @@ export interface PushbackResponse {
   flaw_resolved: boolean;
   blind_spot_logged?: string | null;
   recheck_result?: VerifierResult | null;
+  monster_distance?: number;
+  week_unlocked_next?: string | null;
   peer_response: PeerResponse;
 }
 
@@ -297,6 +312,7 @@ export interface TeachMissionResponse {
   explanation_clear: boolean;
   matched_concepts: string[];
   mistakes_logged: string[];
+  monster_distance?: number;
   peer_response: PeerResponse;
   story_feedback: string;
 }
@@ -343,6 +359,8 @@ export interface DreamResponse {
   unlocked_chapter: PublicChapter;
   weakness_logs?: WeaknessLogEntry[];
   adaptation?: DreamAdaptation | null;
+  unlocked_next_week_id?: string | null;
+  monster_distance?: number;
 }
 
 export interface DreamHistoryItem {

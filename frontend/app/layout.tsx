@@ -19,13 +19,13 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PeerQuest · Simple Study Companion",
+  title: "PeerQuest · Escape the Glitch Vault",
   description:
-    "Audit buggy code, prove failures with real Python tests, and defend loop rules against an AI classmate.",
+    "Audit buggy code, prove failures with real Python tests, defend loop rules against Alex, and outrun the Glitch Hound.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f7fafc",
+  themeColor: "#0b0914",
   width: "device-width",
   initialScale: 1,
 };

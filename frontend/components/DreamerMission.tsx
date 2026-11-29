@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { RewardOverlay } from "@/components/RewardOverlay";
 import {
   regenerateWeek,
   runDreamCycle,
@@ -69,6 +70,16 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
   const [regenBusy, setRegenBusy] = useState(false);
   const [dreamResult, setDreamResult] = useState<DreamResponse | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [rewardState, setRewardState] = useState<{
+    open: boolean;
+    variant: "mission" | "week";
+    title: string;
+    subtitle: string;
+    badgeText: string;
+    monsterDistance?: number;
+    ctaLabel: string;
+    ctaHref?: string;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedOptionId(firstOptionId);
@@ -76,6 +87,7 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
     setTeachResult(null);
     setDreamResult(null);
     setErrMsg(null);
+    setRewardState(null);
   }, [week.week_id, learnerId]);
 
   useEffect(() => {
@@ -103,6 +115,18 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         demo_mode: false,
       });
       setTeachResult(res);
+      if (res.passed) {
+        setRewardState({
+          open: true,
+          variant: "mission",
+          title: "Door 3 Rule Mastered!",
+          subtitle:
+            "Alex understood your invariant explanation. Run Dreamer Study Plan to lock in your escape route.",
+          badgeText: "Door 3 Cleared · +12m",
+          monsterDistance: res.monster_distance,
+          ctaLabel: "Continue to Dreamer Plan",
+        });
+      }
       await refreshAll();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Could not grade explanation.");
@@ -133,6 +157,24 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
       }
       const res = await runDreamCycle({ session_id: sid, demo_mode: false });
       setDreamResult(res);
+      if (res.adaptation?.action === "none" && res.blueprint.outcome_branch === "path_a_mastery") {
+        const escaped = week.week_id === "week_8";
+        const unlockedNext = res.unlocked_next_week_id;
+        setRewardState({
+          open: true,
+          variant: "week",
+          title: escaped ? "Glitch Vault Escaped!" : "Vault Wing Cleared!",
+          subtitle: escaped
+            ? "You sealed all 3 Vault Wings and outran the Glitch Hound to 100m!"
+            : unlockedNext
+              ? `You cleared ${week.title} and unlocked the next Vault Wing.`
+              : `You cleared ${week.title} cleanly and pushed the Glitch Hound back!`,
+          badgeText: escaped ? "Vault Escaped · 100m" : "Wing Complete · +15m",
+          monsterDistance: res.monster_distance,
+          ctaLabel: unlockedNext ? "Enter Next Vault Wing ->" : "Back to Escape Map ->",
+          ctaHref: unlockedNext ? `/week/${unlockedNext}` : "/",
+        });
+      }
       await refreshAll();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Dreamer consolidation failed.");
@@ -179,9 +221,11 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
 
   const displayedWeaknesses = dreamResult?.weakness_logs ?? week.week_weaknesses ?? [];
   const adaptationAction = dreamResult?.adaptation?.action;
+  const teachCompleted = Boolean(teachResult?.passed || week.missions[2]?.completed);
 
   return (
-    <div className="workspace-grid">
+    <>
+      <div className="workspace-grid">
       {/* Left: Teach Alex */}
       <section className="card">
         <div className="spread">
@@ -272,11 +316,16 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
         <button
           type="button"
           className="btn btn-green"
-          disabled={dreamBusy}
+          disabled={dreamBusy || !teachCompleted}
           onClick={() => void handleRunDreamer()}
         >
           {dreamBusy ? "Running Dreamer..." : "Run Dreamer Study Plan"}
         </button>
+        {!teachCompleted ? (
+          <p className="muted" style={{ fontSize: "0.86rem" }}>
+            Pass Step 1 (Explain the Rule to Alex) first to run Dreamer and unlock the next Vault Wing.
+          </p>
+        ) : null}
 
         {dreamResult ? (
           <div className="stack">
@@ -360,8 +409,13 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
                     : `Regenerate Week Missions (Round ${(dreamResult.adaptation?.regenerated_round ?? 0) + 1}) ->`}
                 </button>
               ) : (
-                <Link href={`/week/${nextWeekId}`} className="btn btn-navy">
-                  Open Recommended Week &rarr;
+                <Link
+                  href={`/week/${dreamResult.unlocked_next_week_id ?? nextWeekId}`}
+                  className="btn btn-navy"
+                >
+                  {dreamResult.unlocked_next_week_id
+                    ? "Enter Next Vault Wing ->"
+                    : "Open Recommended Wing ->"}
                 </Link>
               )}
               <Link href="/progress" className="btn btn-outline">
@@ -395,6 +449,20 @@ export function DreamerMission({ week }: { week: SimpleWeek }) {
           </div>
         )}
       </section>
-    </div>
+      </div>
+      {rewardState ? (
+        <RewardOverlay
+          open={rewardState.open}
+          variant={rewardState.variant}
+          title={rewardState.title}
+          subtitle={rewardState.subtitle}
+          badgeText={rewardState.badgeText}
+          monsterDistance={rewardState.monsterDistance}
+          ctaLabel={rewardState.ctaLabel}
+          ctaHref={rewardState.ctaHref}
+          onClose={() => setRewardState(null)}
+        />
+      ) : null}
+    </>
   );
 }

@@ -217,6 +217,7 @@ class PeerQuestStore:
             "escaped_vault": False,
             "boss_chapter_id": None,
             "week_progress": {},
+            "unlocked_weeks": ["week_6"],
             "weakness_logs": [],
             "week_adaptations": {},
             "updated_at_utc": utc_now_iso(),

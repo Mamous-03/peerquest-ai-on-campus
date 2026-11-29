@@ -26,10 +26,30 @@ export default function MissionPage() {
   if (!week) {
     return (
       <div className="card stack">
-        <h2>Week not found</h2>
+        <h2>Wing not found</h2>
         <Link href="/" className="btn btn-navy" style={{ alignSelf: "flex-start" }}>
-          Back to All Weeks
+          Back to Escape Map
         </Link>
+      </div>
+    );
+  }
+
+  if (week.locked) {
+    return (
+      <div className="card is-locked stack" style={{ gap: 12 }}>
+        <div className="spread">
+          <span className="badge badge-warn">{week.vault_wing ?? `Week ${week.week_number}`}</span>
+          <span className="badge badge-warn">Locked</span>
+        </div>
+        <h2>Vault Wing Locked</h2>
+        <p className="muted">
+          {week.unlock_hint ?? "Complete the prior wing to unlock this mission."}
+        </p>
+        <div>
+          <Link href="/" className="btn btn-green">
+            Return to Escape Map &rarr;
+          </Link>
+        </div>
       </div>
     );
   }
@@ -40,6 +60,8 @@ export default function MissionPage() {
       : missionNum === 2 || missionNum === 3
         ? missionNum
         : 1;
+  const activeMission = week.missions[safeNum - 1] ?? null;
+  const firstOpenMission = week.missions.find((m) => !m.locked && !m.completed) ?? week.missions[0];
 
   return (
     <div className="stack" style={{ gap: 18 }}>
@@ -53,37 +75,88 @@ export default function MissionPage() {
             &larr; {week.title}
           </Link>
           <h1 style={{ marginTop: 4 }}>
-            {week.missions[safeNum - 1]?.title ?? `Mission ${safeNum}`}
+            {activeMission?.quest_title
+              ? `${activeMission.quest_title} · ${activeMission.title}`
+              : activeMission?.title ?? `Door ${safeNum}`}
           </h1>
+          {activeMission?.story_beat ? (
+            <p className="muted" style={{ marginTop: 4, fontSize: "0.92rem" }}>
+              {activeMission.story_beat}
+            </p>
+          ) : null}
         </div>
 
         <nav className="mission-tabs" aria-label="Week missions">
-          {week.missions.map((m) => (
-            <Link
-              key={m.mission_key}
-              href={`/week/${week.week_id}/mission/${m.mission_number}`}
-              className={`mission-tab ${m.mission_number === safeNum ? "is-active" : ""}`}
-            >
-              {m.mission_number}.{" "}
-              {m.mission_number === 1
+          {week.missions.map((m) => {
+            const tabText = `${m.mission_number}. ${
+              m.mission_number === 1
                 ? "Warmup"
                 : m.mission_number === 2
                   ? "Catch Bug"
                   : m.mission_number === 3
                     ? "Teach & Plan"
-                    : "Weakness Drill"}
-              {m.completed ? " ✓" : ""}
-            </Link>
-          ))}
+                    : "Weakness Drill"
+            }${m.completed ? " ✓" : ""}`;
+
+            if (m.locked) {
+              return (
+                <span
+                  key={m.mission_key}
+                  className={`mission-tab is-locked ${m.mission_number === safeNum ? "is-active" : ""}`}
+                  title={m.unlock_hint ?? "Complete the prior door to unlock."}
+                >
+                  🔒 {tabText}
+                </span>
+              );
+            }
+
+            return (
+              <Link
+                key={m.mission_key}
+                href={`/week/${week.week_id}/mission/${m.mission_number}`}
+                className={`mission-tab ${m.mission_number === safeNum ? "is-active" : ""}`}
+              >
+                {tabText}
+              </Link>
+            );
+          })}
         </nav>
       </div>
 
-      {safeNum === 1 ? <WarmupMission week={week} /> : null}
-      {safeNum === 2 ? <BugHuntMission week={week} /> : null}
-      {safeNum === 3 ? <DreamerMission week={week} /> : null}
-      {safeNum === 4 && week.missions[3] ? (
-        <BugHuntMission week={week} missionOverride={week.missions[3]} />
-      ) : null}
+      {activeMission?.locked ? (
+        <div className="card is-locked stack" style={{ gap: 12 }}>
+          <div className="spread">
+            <span className="badge badge-warn">{activeMission.tool_label}</span>
+            <span className="badge badge-warn">Locked Door</span>
+          </div>
+          <h2>Door {safeNum} is Sealed</h2>
+          <p className="muted">
+            {activeMission.unlock_hint ?? "Pass the previous door first to unlock this challenge."}
+          </p>
+          <div className="row">
+            {firstOpenMission && !firstOpenMission.locked ? (
+              <Link
+                href={`/week/${week.week_id}/mission/${firstOpenMission.mission_number}`}
+                className="btn btn-green"
+              >
+                Go to Door {firstOpenMission.mission_number} &rarr;
+              </Link>
+            ) : null}
+            <Link href={`/week/${week.week_id}`} className="btn btn-outline">
+              Back to Wing Doors
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          {safeNum === 1 ? <WarmupMission week={week} /> : null}
+          {safeNum === 2 ? <BugHuntMission week={week} /> : null}
+          {safeNum === 3 ? <DreamerMission week={week} /> : null}
+          {safeNum === 4 && week.missions[3] ? (
+            <BugHuntMission week={week} missionOverride={week.missions[3]} />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

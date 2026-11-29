@@ -1509,8 +1509,75 @@ def _ensure_mission_fields(learner_profile: dict[str, Any]) -> None:
     learner_profile.setdefault("escaped_vault", False)
     learner_profile.setdefault("boss_chapter_id", None)
     learner_profile.setdefault("week_progress", {})
+    unlocked_weeks = list(learner_profile.get("unlocked_weeks") or ["week_6"])
+    if "week_6" not in unlocked_weeks:
+        unlocked_weeks.insert(0, "week_6")
+    learner_profile["unlocked_weeks"] = unlocked_weeks
     learner_profile.setdefault("weakness_logs", [])
     learner_profile.setdefault("week_adaptations", {})
+
+
+def _next_base_week_id(week_id: str) -> Optional[str]:
+    """Return the next sequential Vault Wing week ID for Weeks 6 -> 7 -> 8."""
+    if week_id == "week_6":
+        return "week_7"
+    if week_id == "week_7":
+        return "week_8"
+    return None
+
+
+def _unlock_week(learner_profile: dict[str, Any], week_id: Optional[str]) -> None:
+    """Unlock one Vault Wing or custom study week on the learner profile."""
+    if not week_id:
+        return
+    _ensure_mission_fields(learner_profile)
+    unlocked = list(learner_profile.get("unlocked_weeks") or ["week_6"])
+    if week_id not in unlocked:
+        unlocked.append(week_id)
+    learner_profile["unlocked_weeks"] = unlocked
+
+
+WEEK_STORYLINE_META: dict[str, dict[str, str]] = {
+    "week_6": {
+        "vault_wing": "Vault Wing 1 · Heap Spire",
+        "story_quest": "The Off-by-One Glitch Hound stalks the Heap Spire. Seal 3 vault doors to outrun it.",
+        "unlock_hint": "Always unlocked (Entry Wing)",
+        "m1_quest": "Door 1 · Seal the Heap Rule",
+        "m1_beat": "Test the loop guard in Python to unlock the Heap Spire bridge.",
+        "m2_quest": "Door 2 · Debug Alex's Sift Trap",
+        "m2_beat": "Pin Alex's siftDown flaw, prove a breaking heap, and hold firm.",
+        "m3_quest": "Door 3 · Outsmart the Vault & Plan",
+        "m3_beat": "Teach Alex the min-heap invariant and consult Dreamer for Wing 2.",
+        "m4_quest": "Door 4 · Hound Ambush: Heap Drill",
+        "m4_beat": "The Glitch Hound corners Alex with your logged weakness. Break the trap to advance.",
+    },
+    "week_7": {
+        "vault_wing": "Vault Wing 2 · Search Tree Sanctum",
+        "story_quest": "You reached the Search Tree Sanctum. Guide every key to the right leaf before the Hound closes in.",
+        "unlock_hint": "Complete Vault Wing 1 (Week 6) to unlock Week 7.",
+        "m1_quest": "Door 1 · Unlock the Splitter Gate",
+        "m1_beat": "Lock in the splitter comparison so no exact key falls off the path.",
+        "m2_quest": "Door 2 · Break Alex's Tree Mirage",
+        "m2_beat": "Pin Alex's strict > bug, break locate(k) with an exact splitter, and hold firm.",
+        "m3_quest": "Door 3 · Seal the Sanctum Invariant",
+        "m3_beat": "Teach Alex k1 <= k < k2 and let Dreamer chart the Hash Tunnel.",
+        "m4_quest": "Door 4 · Hound Ambush: Tree Drill",
+        "m4_beat": "The Glitch Hound mimics your logged tree mistake inside Alex's code.",
+    },
+    "week_8": {
+        "vault_wing": "Vault Wing 3 · Hash Tunnel Exit",
+        "story_quest": "The final exit lies past the Hash Tunnel. Probe past deleted tombstones to escape the Glitch Vault!",
+        "unlock_hint": "Complete Vault Wing 2 (Week 7) to unlock Week 8.",
+        "m1_quest": "Door 1 · Clear the Tombstone Lock",
+        "m1_beat": "Verify linear probing stops only on empty -1 slots, never tombstones -2.",
+        "m2_quest": "Door 2 · Expose Alex's Hash Shortcut",
+        "m2_beat": "Pin Alex's < 0 shortcut, prove a tombstone hides a key, and hold firm.",
+        "m3_quest": "Door 3 · Escape the Glitch Vault",
+        "m3_beat": "Explain tombstone probing to Alex and sprint out of the Glitch Vault.",
+        "m4_quest": "Door 4 · Final Ambush: Hash Drill",
+        "m4_beat": "Outsmart one last Hound ambush before the Vault Exit opens.",
+    },
+}
 
 
 WEAKNESS_LABELS: dict[str, str] = {
@@ -2124,6 +2191,25 @@ def start_session(req: StartSessionRequest) -> StartSessionResponse:
     else:
         resolved_mission_key = "m2"
 
+    if (
+        resolved_week_id in ("week_6", "week_7", "week_8")
+        and chapter["chapter_id"] != "chapter_1_binary_search"
+    ):
+        unlocked_weeks = set(learner_profile.get("unlocked_weeks") or ["week_6"])
+        if resolved_week_id not in unlocked_weeks:
+            raise HTTPException(
+                status_code=403,
+                detail="This Vault Wing is still locked. Clear the previous week first.",
+            )
+        done_for_week = set(
+            (learner_profile.get("week_progress") or {}).get(resolved_week_id) or []
+        )
+        if resolved_mission_key == "m2" and "m1" not in done_for_week:
+            raise HTTPException(
+                status_code=403,
+                detail="Complete Door 1 (Warmup Check) before opening Door 2.",
+            )
+
     record = SessionRecord(
         state=state,
         chapter_id=chapter["chapter_id"],
@@ -2350,6 +2436,9 @@ def submit_pin(req: PinRequest) -> PinResponse:
                 weakness_code="vague_root_diagnosis",
                 detail=f"Pinned line {req.line_number} with vague diagnosis under '{req.concept_tool}'.",
             )
+            learner_profile["monster_distance"] = _clamp_monster_distance(
+                int(learner_profile.get("monster_distance", 65)) - 4
+            )
             STORE.save_learner_profile(learner_profile)
 
     return PinResponse(
@@ -2419,6 +2508,9 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
                 mission_key=target_mission_key,
                 weakness_code="counterexample_miss",
                 detail=verifier_result.error or "Submitted invalid verifier input.",
+            )
+            learner_profile["monster_distance"] = _clamp_monster_distance(
+                int(learner_profile.get("monster_distance", 65)) - 5
             )
             STORE.save_learner_profile(learner_profile)
         return VerifyResponse(
@@ -2491,6 +2583,9 @@ def run_verifier(req: VerifyRequest) -> VerifyResponse:
             mission_key=target_mission_key,
             weakness_code="counterexample_miss",
             detail=f"Input {req.array} passed buggy code ({verifier_result.actual_text}); missed failing edge case.",
+        )
+        learner_profile["monster_distance"] = _clamp_monster_distance(
+            int(learner_profile.get("monster_distance", 65)) - 5
         )
         STORE.save_learner_profile(learner_profile)
         return VerifyResponse(
@@ -2705,6 +2800,7 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
     learner_profile["pushback_outcomes"] = outcomes
     target_week_id = record.week_id or _week_id_for_chapter(record.chapter_id)
     target_mission_key = record.mission_key or "m2"
+    week_unlocked_next: Optional[str] = None
 
     if req.action == "hold_firm" and state.flaw_resolved:
         completed = list(learner_profile.get("completed_chapters", []))
@@ -2720,23 +2816,40 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
                 adaptations[target_week_id] = adapt_entry
                 learner_profile["week_adaptations"] = adaptations
             updated_logs = [dict(item) for item in (learner_profile.get("weakness_logs") or [])]
+            has_new_drill_mistakes = False
             for item in updated_logs:
-                if (
-                    str(item.get("week_id") or "") == target_week_id
-                    and str(item.get("mission_key") or "") in ("m1", "m2", "m3")
-                ):
-                    item["cycle_count"] = 0
+                if str(item.get("week_id") or "") == target_week_id:
+                    if str(item.get("mission_key") or "") == "m4_drill" and int(item.get("cycle_count", 0)) > 0:
+                        has_new_drill_mistakes = True
+                    elif str(item.get("mission_key") or "") in ("m1", "m2", "m3"):
+                        item["cycle_count"] = 0
             learner_profile["weakness_logs"] = updated_logs
-        if "mission_3_teach_alex" in (learner_profile.get("completed_missions") or []) or record.chapter_id != "chapter_1_binary_search":
-            _mark_mission_completed(learner_profile, "mission_4_dreamer_boss")
-            learner_profile["escaped_vault"] = True
-            learner_profile["monster_distance"] = 100
+            if not has_new_drill_mistakes:
+                next_wk = _next_base_week_id(target_week_id)
+                if next_wk:
+                    _unlock_week(learner_profile, next_wk)
+                    week_unlocked_next = next_wk
+                elif target_week_id == "week_8":
+                    learner_profile["escaped_vault"] = True
+                    learner_profile["monster_distance"] = 100
+
+        if record.chapter_id == "chapter_1_binary_search":
+            if "mission_3_teach_alex" in (learner_profile.get("completed_missions") or []):
+                _mark_mission_completed(learner_profile, "mission_4_dreamer_boss")
+                learner_profile["escaped_vault"] = True
+                learner_profile["monster_distance"] = 100
+            else:
+                learner_profile["monster_distance"] = _clamp_monster_distance(
+                    int(learner_profile.get("monster_distance", 65)) + 20
+                )
+                _mark_mission_completed(learner_profile, "mission_3_teach_alex")
+                _mark_mission_unlocked(learner_profile, "mission_4_dreamer_boss")
         else:
-            learner_profile["monster_distance"] = _clamp_monster_distance(
-                int(learner_profile.get("monster_distance", 65)) + 20
-            )
-            _mark_mission_completed(learner_profile, "mission_3_teach_alex")
-            _mark_mission_unlocked(learner_profile, "mission_4_dreamer_boss")
+            _mark_mission_completed(learner_profile, "mission_4_dreamer_boss")
+            if not (target_mission_key == "m4_drill" and target_week_id == "week_8" and learner_profile.get("escaped_vault")):
+                learner_profile["monster_distance"] = _clamp_monster_distance(
+                    int(learner_profile.get("monster_distance", 65)) + 18
+                )
     elif req.action == "fold_to_peer":
         _record_mission_mistake(
             learner_profile,
@@ -2781,6 +2894,8 @@ def resolve_pushback(req: PushbackRequest) -> PushbackResponse:
         flaw_resolved=state.flaw_resolved,
         blind_spot_logged=blind_spot_logged,
         recheck_result=recheck_result,
+        monster_distance=int(learner_profile.get("monster_distance", 65)),
+        week_unlocked_next=week_unlocked_next,
         peer_response=peer_response,
         ai_source=ai_source,  # type: ignore[arg-type]
         model_id=model_id,
@@ -3301,6 +3416,23 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
     if not skip_mark_m3:
         _mark_week_mission_done(learner_profile, target_week_id, "m3")
 
+    unlocked_next_week_id: Optional[str] = None
+    if not is_legacy_ch1 and adaptation_obj.action == "none" and passed_mastery:
+        next_wk = _next_base_week_id(target_week_id)
+        if next_wk:
+            _unlock_week(learner_profile, next_wk)
+            unlocked_next_week_id = next_wk
+            learner_profile["monster_distance"] = _clamp_monster_distance(
+                int(learner_profile.get("monster_distance", 65)) + 15
+            )
+        elif target_week_id == "week_8":
+            learner_profile["escaped_vault"] = True
+            learner_profile["monster_distance"] = 100
+        else:
+            learner_profile["monster_distance"] = _clamp_monster_distance(
+                int(learner_profile.get("monster_distance", 65)) + 15
+            )
+
     if not record.dream_completed:
         learner_profile["sessions_completed"] = (
             int(learner_profile.get("sessions_completed", 0)) + 1
@@ -3339,6 +3471,7 @@ def run_dream_consolidation(req: DreamRequest) -> DreamResponse:
         cross_mission_mistakes=cross_mission_mistakes,
         weakness_logs=final_week_weaknesses,
         adaptation=adaptation_obj,
+        unlocked_next_week_id=unlocked_next_week_id,
         monster_distance=int(learner_profile.get("monster_distance", 65)),
         ai_source=ai_source,  # type: ignore[arg-type]
         model_id=model_id,
@@ -3912,6 +4045,30 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
     learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=True)
     _ensure_mission_fields(learner_profile)
 
+    if req.week_id:
+        try:
+            target_week_id = validate_safe_id(req.week_id, "week_id")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    else:
+        target_week_id = _week_id_for_chapter(req.chapter_id)
+
+    if target_week_id in ("week_6", "week_7", "week_8"):
+        unlocked_weeks = set(learner_profile.get("unlocked_weeks") or ["week_6"])
+        if target_week_id not in unlocked_weeks:
+            raise HTTPException(
+                status_code=403,
+                detail="This Vault Wing is still locked. Clear the previous week first.",
+            )
+        done_for_week = set(
+            (learner_profile.get("week_progress") or {}).get(target_week_id) or []
+        )
+        if "m2" not in done_for_week:
+            raise HTTPException(
+                status_code=403,
+                detail="Clear Door 2 (Catch Alex's Bug) before opening Door 3.",
+            )
+
     custom_teach = None
     if req.chapter_id.startswith("gen-"):
         for gen_raw in STORE.list_generated_chapters(canonical_id, limit=12):
@@ -3947,21 +4104,13 @@ def submit_teach_mission(req: TeachMissionRequest) -> TeachMissionResponse:
         demo_mode=req.demo_mode,
     )
 
-    if req.week_id:
-        try:
-            target_week_id = validate_safe_id(req.week_id, "week_id")
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-    else:
-        target_week_id = _week_id_for_chapter(req.chapter_id)
-
     flaw_choice: Optional[DreamerFlawChoiceSchema] = None
     if passed:
         _mark_mission_completed(learner_profile, "mission_3_teach_alex")
         _mark_mission_unlocked(learner_profile, "mission_4_dreamer_boss")
         _mark_week_mission_done(learner_profile, target_week_id, "m3")
         learner_profile["monster_distance"] = _clamp_monster_distance(
-            int(learner_profile.get("monster_distance", 65)) + 15
+            int(learner_profile.get("monster_distance", 65)) + 12
         )
         recent_dreams = STORE.list_dream_history(canonical_id, limit=5)
         boss_cid, flaw_choice = _choose_boss_chapter_for_learner(
@@ -4190,6 +4339,9 @@ def generate_chapter_from_uploads(
         custom_teach=custom_puzzles.teach if custom_puzzles else None,
     )
     STORE.save_generated_chapter(canonical_id, record.model_dump())
+    learner_profile = _get_or_init_learner_profile(profile, persist_if_missing=True)
+    _unlock_week(learner_profile, f"week_{record.chapter_id}")
+    STORE.save_learner_profile(learner_profile)
     _orchestrator().record_trace(
         learner_id=canonical_id,
         action="generate_exercise",
@@ -4404,18 +4556,50 @@ def _build_simple_weeks(
     week_adaptations: dict[str, dict[str, Any]] = dict(
         learner_profile.get("week_adaptations") or {}
     )
+    unlocked_weeks = set(learner_profile.get("unlocked_weeks") or ["week_6"])
 
     def _make_missions(
         week_id: str,
         chapter_id: str,
         algorithm: str,
+        week_locked: bool = False,
+        week_unlock_hint: Optional[str] = None,
         custom_warmup: bool = False,
         weakness_focus_label: Optional[str] = None,
         drill_chapter_id: Optional[str] = None,
         drill_algorithm: Optional[str] = None,
+        topic_label: str = "Course Slides",
     ) -> list[SimpleMissionSchema]:
         done_keys = set(week_progress.get(week_id) or [])
         focus_suffix = " (Weakness Focus)" if weakness_focus_label else ""
+        story = WEEK_STORYLINE_META.get(
+            week_id,
+            {
+                "m1_quest": f"Door 1 · Seal the {topic_label} Rule",
+                "m1_beat": f"Verify the core rule for {topic_label} to open the bridge.",
+                "m2_quest": f"Door 2 · Debug Alex's {topic_label} Code",
+                "m2_beat": "Pin the buggy line, break it in Python, and defend the fix.",
+                "m3_quest": f"Door 3 · Master {topic_label} & Plan",
+                "m3_beat": "Teach Alex the invariant and run Dreamer consolidation.",
+                "m4_quest": f"Door 4 · Hound Ambush: {topic_label} Drill",
+                "m4_beat": "Alex repeats your logged mistake. Catch and fix it to advance.",
+            },
+        )
+        m1_locked = week_locked
+        m2_locked = week_locked or ("m1" not in done_keys)
+        m3_locked = week_locked or ("m2" not in done_keys)
+        m1_hint = week_unlock_hint if week_locked else None
+        m2_hint = (
+            week_unlock_hint
+            if week_locked
+            else ("Complete Door 1 (Warmup Check) to unlock Door 2." if m2_locked else None)
+        )
+        m3_hint = (
+            week_unlock_hint
+            if week_locked
+            else ("Clear Door 2 (Catch Alex's Bug) to unlock Door 3." if m3_locked else None)
+        )
+
         missions = [
             SimpleMissionSchema(
                 mission_number=1,
@@ -4433,6 +4617,10 @@ def _build_simple_weeks(
                 )[:240],
                 tool_label="Slide Rule Check" if custom_warmup else "Python Tests",
                 completed="m1" in done_keys,
+                locked=m1_locked,
+                unlock_hint=m1_hint,
+                quest_title=story["m1_quest"],
+                story_beat=story["m1_beat"],
                 chapter_id=chapter_id,
                 algorithm=algorithm,
             ),
@@ -4448,6 +4636,10 @@ def _build_simple_weeks(
                 )[:240],
                 tool_label="AI Peer + Verifier",
                 completed="m2" in done_keys,
+                locked=m2_locked,
+                unlock_hint=m2_hint,
+                quest_title=story["m2_quest"],
+                story_beat=story["m2_beat"],
                 chapter_id=chapter_id,
                 algorithm=algorithm,
             ),
@@ -4463,6 +4655,10 @@ def _build_simple_weeks(
                 )[:240],
                 tool_label="Notes + Dreamer",
                 completed="m3" in done_keys,
+                locked=m3_locked,
+                unlock_hint=m3_hint,
+                quest_title=story["m3_quest"],
+                story_beat=story["m3_beat"],
                 chapter_id=chapter_id,
                 algorithm=algorithm,
             ),
@@ -4481,6 +4677,10 @@ def _build_simple_weeks(
                     )[:240],
                     tool_label="Weakness Drill",
                     completed="m4_drill" in done_keys,
+                    locked=week_locked,
+                    unlock_hint=week_unlock_hint if week_locked else None,
+                    quest_title=story["m4_quest"],
+                    story_beat=story["m4_beat"],
                     chapter_id=drill_chapter_id,
                     algorithm=drill_algorithm,
                 )
@@ -4569,14 +4769,35 @@ def _build_simple_weeks(
         if pending_regen and adapt.get("reason"):
             weakness_focus_note = str(adapt["reason"])
 
+        week_locked = False if is_custom else (wk_id not in unlocked_weeks)
+        story_meta = WEEK_STORYLINE_META.get(wk_id)
+        week_unlock_hint = (
+            story_meta["unlock_hint"]
+            if (week_locked and story_meta)
+            else ("Complete the previous week to unlock this Vault Wing." if week_locked else None)
+        )
+        vault_wing = (
+            story_meta["vault_wing"]
+            if story_meta
+            else f"Bonus Wing · {topic}"
+        )
+        story_quest = (
+            story_meta["story_quest"]
+            if story_meta
+            else f"Side quest from your uploaded slides ({topic}). Clear all 3 doors to outrun the Glitch Hound."
+        )
+
         missions = _make_missions(
             wk_id,
             effective_ch_id,
             effective_algo,
+            week_locked=week_locked,
+            week_unlock_hint=week_unlock_hint,
             custom_warmup=effective_custom_warmup,
             weakness_focus_label=str(focus_label) if adapt.get("regen_chapter_id") else None,
             drill_chapter_id=drill_ch_id,
             drill_algorithm=drill_algo,
+            topic_label=effective_topic,
         )
         week_weaknesses = _validate_weakness_entries(
             _get_week_weakness_entries(learner_profile, wk_id)
@@ -4591,6 +4812,10 @@ def _build_simple_weeks(
             chapter_id=effective_ch_id,
             completed_count=sum(1 for m in missions if m.completed),
             total_missions=len(missions),
+            locked=week_locked,
+            unlock_hint=week_unlock_hint,
+            story_quest=story_quest,
+            vault_wing=vault_wing,
             is_custom=is_custom,
             is_custom_warmup=effective_custom_warmup,
             regeneration_count=regen_count,
@@ -4744,24 +4969,28 @@ def _build_simple_weeks(
         "chapter_week8_drill_wrap": "week_8",
         "chapter_week8_drill_steps": "week_8",
     }
-    valid_week_ids = {w.week_id for w in weeks}
+    unlocked_list = [w for w in weeks if not w.locked]
     if dream_target_chapter in dream_week_map:
         candidate_wk_id = dream_week_map[dream_target_chapter]
         candidate_wk = next((w for w in weeks if w.week_id == candidate_wk_id), None)
-        if candidate_wk and candidate_wk.completed_count == candidate_wk.total_missions:
+        if candidate_wk and not candidate_wk.locked and candidate_wk.completed_count < candidate_wk.total_missions:
+            recommended_week_id = candidate_wk_id
+        else:
             first_open = next(
-                (w.week_id for w in weeks if w.completed_count < w.total_missions),
+                (w.week_id for w in unlocked_list if w.completed_count < w.total_missions),
                 None,
             )
-            recommended_week_id = first_open or candidate_wk_id
-        else:
-            recommended_week_id = candidate_wk_id
+            recommended_week_id = (
+                first_open
+                or (candidate_wk_id if (candidate_wk and not candidate_wk.locked) else None)
+                or (unlocked_list[0].week_id if unlocked_list else weeks[0].week_id)
+            )
     else:
         first_open = next(
-            (w.week_id for w in weeks if w.completed_count < w.total_missions),
+            (w.week_id for w in unlocked_list if w.completed_count < w.total_missions),
             None,
         )
-        recommended_week_id = first_open or ("week_6" if "week_6" in valid_week_ids else weeks[0].week_id)
+        recommended_week_id = first_open or (unlocked_list[0].week_id if unlocked_list else weeks[0].week_id)
 
     return weeks, recommended_week_id
 
@@ -4784,6 +5013,10 @@ def get_weeks_overview(learner_id: str) -> WeeksOverviewResponse:
         s3_ready=STORE.s3_ready,
         weeks=weeks,
         recommended_week_id=recommended_week_id,
+        storyline_title="Escape the Glitch Vault",
+        monster_name="The Off-by-One Glitch Hound",
+        monster_distance=int(learner_profile.get("monster_distance", 65)),
+        escaped_vault=bool(learner_profile.get("escaped_vault", False)),
         updated_at_utc=str(learner_profile.get("updated_at_utc") or utc_now_iso()),
     )
 
@@ -4807,6 +5040,11 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
     target_week = next((wk for wk in weeks if wk.week_id == clean_week_id), None)
     if target_week is None:
         raise HTTPException(status_code=404, detail=f"Unknown week '{clean_week_id}'.")
+    if target_week.locked:
+        raise HTTPException(
+            status_code=403,
+            detail=target_week.unlock_hint or "Complete the previous week to unlock this Vault Wing.",
+        )
 
     custom_warmup = None
     if target_week.is_custom_warmup and target_week.chapter_id.startswith("gen-"):
@@ -4832,6 +5070,9 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
 
     if passed:
         completed = _mark_week_mission_done(learner_profile, clean_week_id, "m1")
+        learner_profile["monster_distance"] = _clamp_monster_distance(
+            int(learner_profile.get("monster_distance", 65)) + 12
+        )
         STORE.save_learner_profile(learner_profile)
         feedback = (
             "All 3 slide rule checks passed. Continue to Mission 2."
@@ -4845,6 +5086,9 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
             mission_key="m1",
             weakness_code="warmup_rule_error",
             detail=mistakes[0] if mistakes else f"Warmup rule '{req.selected_condition_id}' failed checks on {target_week.topic}.",
+        )
+        learner_profile["monster_distance"] = _clamp_monster_distance(
+            int(learner_profile.get("monster_distance", 65)) - 8
         )
         STORE.save_learner_profile(learner_profile)
         completed = list((learner_profile.get("week_progress") or {}).get(clean_week_id, []))
@@ -4860,6 +5104,7 @@ def submit_week_warmup(week_id: str, req: WarmupSubmitRequest) -> WarmupSubmitRe
         test_results=test_results,
         feedback=feedback,
         completed_missions=completed,
+        monster_distance=int(learner_profile.get("monster_distance", 65)),
         trace_id=trace.trace_id,
     )
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { RewardOverlay } from "@/components/RewardOverlay";
 import { submitWarmup, type SimpleWeek, type WarmupSubmitResponse } from "@/lib/api";
 import { usePeerQuest } from "@/lib/peerquest";
 
@@ -12,11 +13,13 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<WarmupSubmitResponse | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [rewardOpen, setRewardOpen] = useState(false);
 
   useEffect(() => {
     setSelectedId(firstOptionId);
     setResult(null);
     setErrMsg(null);
+    setRewardOpen(false);
   }, [week.week_id, week.chapter_id, week.regeneration_count, learnerId, firstOptionId]);
 
   const isCustomWarmup = Boolean(week.is_custom_warmup);
@@ -32,6 +35,9 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
         selected_condition_id: selectedId,
       });
       setResult(res);
+      if (res.passed) {
+        setRewardOpen(true);
+      }
       await refreshAll();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Could not check answer.");
@@ -41,7 +47,8 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
   }
 
   return (
-    <div className="workspace-grid">
+    <>
+      <div className="workspace-grid">
       <section className="card-navy">
         <div className="spread">
           <h2>{isCustomWarmup ? "Slide Rule Summary" : "Code Snippet"}</h2>
@@ -138,12 +145,24 @@ export function WarmupMission({ week }: { week: SimpleWeek }) {
                 href={`/week/${week.week_id}/mission/2`}
                 className="btn btn-navy btn-block"
               >
-                Next: Mission 2 (Catch Alex&apos;s Bug) &rarr;
+                Next: Door 2 (Catch Alex&apos;s Bug) &rarr;
               </Link>
             ) : null}
           </div>
         ) : null}
       </section>
-    </div>
+      </div>
+      <RewardOverlay
+        open={rewardOpen}
+        variant="mission"
+        title="Door 1 Unlocked!"
+        subtitle="Your rule passed all checks and pushed the Glitch Hound back. Door 2 is now open!"
+        badgeText="Door 1 Cleared · +12m"
+        monsterDistance={result?.monster_distance}
+        ctaLabel="Enter Door 2: Catch Alex's Bug ->"
+        ctaHref={`/week/${week.week_id}/mission/2`}
+        onClose={() => setRewardOpen(false)}
+      />
+    </>
   );
 }

@@ -470,6 +470,8 @@ class PushbackResponse(BaseModel):
     flaw_resolved: bool
     blind_spot_logged: Optional[str] = None
     recheck_result: Optional[VerifierResultSchema] = None
+    monster_distance: int = Field(default=65, ge=0, le=100)
+    week_unlocked_next: Optional[str] = None
     peer_response: PeerResponseSchema
     ai_source: Literal["bedrock", "openrouter", "demo_fallback"]
     model_id: str
@@ -519,6 +521,7 @@ class DreamResponse(BaseModel):
     cross_mission_mistakes: list[str] = Field(default_factory=list)
     weakness_logs: list[WeaknessLogEntrySchema] = Field(default_factory=list)
     adaptation: Optional[DreamAdaptationSchema] = None
+    unlocked_next_week_id: Optional[str] = None
     monster_distance: int = Field(default=65, ge=0, le=100)
     ai_source: Literal["bedrock", "openrouter", "demo_fallback"]
     model_id: str
@@ -1110,6 +1113,10 @@ class SimpleMissionSchema(BaseModel):
     summary: str = Field(min_length=4, max_length=240)
     tool_label: str = Field(min_length=2, max_length=64)
     completed: bool
+    locked: bool = False
+    unlock_hint: Optional[str] = None
+    quest_title: str = ""
+    story_beat: str = ""
     chapter_id: str = Field(min_length=1, max_length=64)
     algorithm: str = Field(min_length=1, max_length=64)
 
@@ -1128,6 +1135,10 @@ class SimpleWeekSchema(BaseModel):
     chapter_id: str = Field(min_length=1, max_length=64)
     completed_count: int = Field(ge=0, le=4)
     total_missions: int = Field(default=3, ge=3, le=4)
+    locked: bool = False
+    unlock_hint: Optional[str] = None
+    story_quest: str = ""
+    vault_wing: str = ""
     is_custom: bool = False
     is_custom_warmup: bool = False
     regeneration_count: int = Field(default=0, ge=0)
@@ -1156,6 +1167,10 @@ class WeeksOverviewResponse(BaseModel):
     s3_ready: bool
     weeks: list[SimpleWeekSchema]
     recommended_week_id: str = Field(min_length=1, max_length=64)
+    storyline_title: str = "Escape the Glitch Vault"
+    monster_name: str = "The Off-by-One Glitch Hound"
+    monster_distance: int = Field(default=65, ge=0, le=100)
+    escaped_vault: bool = False
     updated_at_utc: str = Field(min_length=10, max_length=64)
 
 
@@ -1178,6 +1193,7 @@ class WarmupSubmitResponse(BaseModel):
     test_results: list[PatchTestCaseResult]
     feedback: str
     completed_missions: list[str]
+    monster_distance: int = Field(default=65, ge=0, le=100)
     trace_id: str
 
 

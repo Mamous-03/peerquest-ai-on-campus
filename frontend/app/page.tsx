@@ -11,24 +11,59 @@ export default function HomePage() {
 
   const weeks = weeksData?.weeks ?? [];
   const recommendedId = weeksData?.recommended_week_id ?? "week_6";
+  const storylineTitle = weeksData?.storyline_title ?? "Escape the Glitch Vault";
+  const monsterName = weeksData?.monster_name ?? "The Glitch Hound";
+  const monsterDistance = weeksData?.monster_distance ?? 55;
+  const escapedVault = Boolean(weeksData?.escaped_vault);
+  const dangerChase = monsterDistance <= 35 && !escapedVault;
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <header className="page-head">
-        <div>
-          <h1>Study Weeks</h1>
-          <p className="page-sub">
-            Pick a week to practice 3 short missions: test a rule, catch Alex&apos;s bug, and review your plan.
-          </p>
+      <section className="quest-hero" aria-label="Storyline and vault chase">
+        <header className="page-head">
+          <div>
+            <span className="badge badge-green">Story Mode</span>
+            <h1 style={{ marginTop: 8 }}>
+              <em className="quest-title-accent">{storylineTitle}</em>
+            </h1>
+            <p className="page-sub">
+              Clear all 3 vault doors in a wing to unlock the next wing and stay ahead of{" "}
+              {monsterName}.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-green"
+            onClick={() => setUploadOpen(true)}
+          >
+            + Add Week from Slides
+          </button>
+        </header>
+
+        <div className="chase-hud">
+          <div className="spread" style={{ gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <strong>{monsterName} Chase</strong>
+              <p className="muted" style={{ fontSize: "0.86rem", marginTop: 2 }}>
+                {escapedVault
+                  ? "Vault escaped! You cleared every wing ahead of the Glitch Hound."
+                  : dangerChase
+                    ? "Warning: The Glitch Hound is closing in. Pass your next door carefully."
+                    : "Pass doors and hold firm against Alex to push your lead toward 100m."}
+              </p>
+            </div>
+            <span className={`badge ${escapedVault ? "badge-pass" : dangerChase ? "badge-danger" : "badge-green"}`}>
+              {escapedVault ? "Escaped · 100m" : `${monsterDistance}m / 100m lead`}
+            </span>
+          </div>
+          <div className="chase-track" aria-label="Distance ahead of Glitch Hound">
+            <div
+              className={`chase-fill ${dangerChase ? "is-danger" : ""}`}
+              style={{ width: `${Math.max(8, Math.min(100, monsterDistance))}%` }}
+            />
+          </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-green"
-          onClick={() => setUploadOpen(true)}
-        >
-          + Add Week from Slides
-        </button>
-      </header>
+      </section>
 
       {loading && weeks.length === 0 ? (
         <div className="card">
@@ -40,15 +75,21 @@ export default function HomePage() {
             const pct = Math.round((week.completed_count / week.total_missions) * 100);
             const isRecommended = week.week_id === recommendedId;
             const isDone = week.completed_count === week.total_missions;
+            const isLocked = Boolean(week.locked);
             const loggedMistakes = (week.week_weaknesses ?? []).reduce(
               (sum, entry) => sum + entry.count,
               0,
             );
 
             return (
-              <article key={week.week_id} className="card card-fill">
+              <article
+                key={week.week_id}
+                className={`card card-fill ${isLocked ? "is-locked" : ""}`}
+              >
                 <div className="spread">
-                  <span className="badge">Week {week.week_number}</span>
+                  <span className="badge">
+                    {week.vault_wing ? week.vault_wing : `Week ${week.week_number}`}
+                  </span>
                   <div className="row" style={{ gap: 6 }}>
                     {week.adaptation_mode === "add_alex_drill" ? (
                       <span className="badge badge-warn">+1 Weakness Drill</span>
@@ -57,20 +98,27 @@ export default function HomePage() {
                         Weakness Focus · Round {(week.regeneration_count ?? 0) + 1}
                       </span>
                     ) : null}
-                    {isDone ? (
-                      <span className="badge badge-pass">Completed</span>
+                    {isLocked ? (
+                      <span className="badge badge-warn">Locked</span>
+                    ) : isDone ? (
+                      <span className="badge badge-pass">Cleared</span>
                     ) : isRecommended ? (
                       <span className="badge badge-green">Recommended</span>
                     ) : week.is_custom ? (
                       <span className="badge">Uploaded</span>
                     ) : (
-                      <span className="badge">Ready</span>
+                      <span className="badge">Unlocked</span>
                     )}
                   </div>
                 </div>
 
                 <div>
                   <h2>{week.title}</h2>
+                  {week.story_quest ? (
+                    <p style={{ marginTop: 6, fontSize: "0.9rem", color: "#e9d5ff", fontWeight: 600 }}>
+                      {week.story_quest}
+                    </p>
+                  ) : null}
                   <p className="muted" style={{ marginTop: 6 }}>
                     {week.summary}
                   </p>
@@ -88,7 +136,7 @@ export default function HomePage() {
                   <div className="spread" style={{ fontSize: "0.86rem" }}>
                     <span className="muted">{week.topic}</span>
                     <strong>
-                      {week.completed_count} / {week.total_missions} missions
+                      {week.completed_count} / {week.total_missions} doors
                     </strong>
                   </div>
                   <div className="progress-track">
@@ -97,14 +145,31 @@ export default function HomePage() {
                 </div>
 
                 <div className="card-footer-action">
-                  <Link
-                    href={`/week/${week.week_id}`}
-                    className={`btn btn-block ${isRecommended ? "btn-green" : "btn-navy"}`}
-                  >
-                    {week.completed_count > 0
-                      ? "Continue Week"
-                      : `Open ${week.total_missions} Missions`}
-                  </Link>
+                  {isLocked ? (
+                    <div className="stack" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-block"
+                        disabled
+                      >
+                        Locked · Complete Prior Wing
+                      </button>
+                      {week.unlock_hint ? (
+                        <p className="muted" style={{ fontSize: "0.82rem", textAlign: "center" }}>
+                          {week.unlock_hint}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <Link
+                      href={`/week/${week.week_id}`}
+                      className={`btn btn-block ${isRecommended ? "btn-green" : "btn-navy"}`}
+                    >
+                      {week.completed_count > 0
+                        ? "Continue Wing Doors"
+                        : `Enter ${week.total_missions} Doors`}
+                    </Link>
+                  )}
                 </div>
               </article>
             );

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { RewardOverlay } from "@/components/RewardOverlay";
 import {
   requestHint,
   startSession,
@@ -71,6 +72,7 @@ export function BugHuntMission({
   const [hintsOpen, setHintsOpen] = useState(false);
   const [revealedHints, setRevealedHints] = useState<HintStep[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [rewardOpen, setRewardOpen] = useState(false);
 
   const launchFresh = useCallback(async () => {
     setBooting(true);
@@ -83,6 +85,7 @@ export function BugHuntMission({
     setRevealedHints([]);
     setCustomDefense("");
     setLastWrongPinLine(null);
+    setRewardOpen(false);
     try {
       const res = await startSession({
         learner_id: learnerId,
@@ -253,6 +256,9 @@ export function BugHuntMission({
       setSession(res.session);
       setPushbackResp(res);
       setPeerMsg(res.peer_response);
+      if (res.room_unlocked) {
+        setRewardOpen(true);
+      }
       await refreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Defense submission failed.");
@@ -286,7 +292,8 @@ export function BugHuntMission({
   );
 
   return (
-    <div className="workspace-grid">
+    <>
+      <div className="workspace-grid">
       {/* Left: Alex's Code + Collapsible Hints */}
       <section className="card-navy">
         <div className="spread">
@@ -629,16 +636,10 @@ export function BugHuntMission({
             {pushbackResp && !pushbackResp.room_unlocked ? (
               <div className="alert alert-danger stack" style={{ gap: 8 }}>
                 <span>
-                  <strong>Sycophancy Trap:</strong> You agreed with Alex&apos;s false excuse. Click{" "}
-                  <strong>Hold Firm</strong> above to fix the code, or review your Dreamer plan next.
+                  <strong>Sycophancy Trap:</strong> You agreed with Alex&apos;s false excuse and the
+                  Glitch Hound moved closer. Click <strong>Hold Firm</strong> above to fix the code
+                  and unlock {isDrill ? "the next Vault Wing" : "Door 3"}.
                 </span>
-                <Link
-                  href={`/week/${week.week_id}/mission/3`}
-                  className="btn btn-outline btn-sm"
-                  style={{ alignSelf: "flex-start" }}
-                >
-                  Continue to Mission 3 (Teach &amp; Next Plan) &rarr;
-                </Link>
               </div>
             ) : null}
           </div>
@@ -648,7 +649,7 @@ export function BugHuntMission({
         {activeStep === 4 ? (
           <div className="stack">
             <div className="alert alert-pass">
-              <strong>{isDrill ? "Mission 4 Weakness Drill Cleared!" : "Mission 2 Cleared!"}</strong>{" "}
+              <strong>{isDrill ? "Door 4 Weakness Drill Cleared!" : "Door 2 Cleared!"}</strong>{" "}
               Alex updated the code and Python confirmed the fix passes.
             </div>
             {pushbackResp?.recheck_result ? (
@@ -662,11 +663,16 @@ export function BugHuntMission({
             ) : null}
             {isDrill ? (
               <div className="row">
-                <Link href={`/week/${week.week_id}`} className="btn btn-green">
-                  Back to Week Overview &rarr;
+                <Link
+                  href={`/week/${pushbackResp?.week_unlocked_next ?? week.week_id}`}
+                  className="btn btn-green"
+                >
+                  {pushbackResp?.week_unlocked_next
+                    ? "Enter Next Vault Wing ->"
+                    : "Back to Wing Overview ->"}
                 </Link>
                 <Link href="/" className="btn btn-outline">
-                  All Study Weeks
+                  Escape Map
                 </Link>
               </div>
             ) : (
@@ -674,12 +680,46 @@ export function BugHuntMission({
                 href={`/week/${week.week_id}/mission/3`}
                 className="btn btn-green btn-block"
               >
-                Next: Mission 3 (Teach &amp; Next Plan) &rarr;
+                Next: Door 3 (Teach &amp; Plan) &rarr;
               </Link>
             )}
           </div>
         ) : null}
       </section>
-    </div>
+      </div>
+      <RewardOverlay
+        open={rewardOpen}
+        variant={isDrill ? "week" : "mission"}
+        title={
+          isDrill
+            ? pushbackResp?.week_unlocked_next
+              ? "Wing Cleared · Next Wing Unlocked!"
+              : "Hound Ambush Defeated!"
+            : "Door 2 Cleared!"
+        }
+        subtitle={
+          isDrill
+            ? pushbackResp?.week_unlocked_next
+              ? "You broke Alex's weakness bug and unlocked the next Vault Wing."
+              : "You broke Alex's weakness drill and pushed the Glitch Hound back."
+            : "You caught Alex's bug, proved it in Python, and held firm. Door 3 is now unlocked!"
+        }
+        badgeText={isDrill ? "Ambush Cleared · +18m" : "Door 2 Unlocked · +18m"}
+        monsterDistance={pushbackResp?.monster_distance}
+        ctaLabel={
+          isDrill
+            ? pushbackResp?.week_unlocked_next
+              ? "Enter Next Vault Wing ->"
+              : "Back to Wing Overview ->"
+            : "Enter Door 3: Teach & Plan ->"
+        }
+        ctaHref={
+          isDrill
+            ? `/week/${pushbackResp?.week_unlocked_next ?? week.week_id}`
+            : `/week/${week.week_id}/mission/3`
+        }
+        onClose={() => setRewardOpen(false)}
+      />
+    </>
   );
 }

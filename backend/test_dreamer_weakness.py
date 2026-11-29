@@ -295,9 +295,50 @@ def _solve_bug_hunt(
 
 
 def test_dreamer_weakness_flows(base_url: str) -> None:
-    """Test pass-with-mistakes Tier 1 Alex drill and many-mistakes Tier 2 week regeneration."""
+    """Test locking, storyline chase distance, Tier 1 Alex drill, and Tier 2 regeneration."""
     rst, _ = _http_request(base_url, "POST", "/learner/student_a/reset")
     _assert(rst == 200, "Initial reset failed")
+
+    st_init, wks_init = _http_request(base_url, "GET", "/weeks/student_a")
+    _assert(st_init == 200, "Initial /weeks failed")
+    _assert(wks_init["storyline_title"] == "Escape the Glitch Vault", "Missing storyline_title")
+    _assert(wks_init["monster_distance"] == 65, f"Expected initial monster_distance 65, got {wks_init['monster_distance']}")
+    _assert(wks_init["escaped_vault"] is False, "Initial escaped_vault must be False")
+    wks_by_id = {w["week_id"]: w for w in wks_init["weeks"]}
+    _assert(wks_by_id["week_6"]["locked"] is False, "Week 6 must start unlocked")
+    _assert(wks_by_id["week_7"]["locked"] is True, "Week 7 must start locked")
+    _assert(wks_by_id["week_8"]["locked"] is True, "Week 8 must start locked")
+    _assert(
+        wks_by_id["week_6"]["missions"][0]["locked"] is False
+        and wks_by_id["week_6"]["missions"][1]["locked"] is True
+        and wks_by_id["week_6"]["missions"][2]["locked"] is True,
+        "Week 6 must unlock Door 1 and lock Doors 2 and 3 initially",
+    )
+    _assert(
+        all(m["quest_title"] and m["story_beat"] for m in wks_by_id["week_6"]["missions"]),
+        "Each mission must expose quest_title and story_beat",
+    )
+
+    st_lock_w7, _ = _http_request(
+        base_url,
+        "POST",
+        "/weeks/week_7/warmup",
+        payload={"learner_id": "student_a", "selected_condition_id": "cond_ge"},
+    )
+    _assert(st_lock_w7 == 403, f"Locked Week 7 warmup must return 403, got {st_lock_w7}")
+
+    st_lock_m2, _ = _http_request(
+        base_url,
+        "POST",
+        "/session/start",
+        payload={
+            "learner_id": "student_a",
+            "chapter_id": "chapter_week6_min_heap",
+            "week_id": "week_6",
+            "mission_key": "m2",
+        },
+    )
+    _assert(st_lock_m2 == 403, f"Locked Week 6 M2 session/start must return 403, got {st_lock_m2}")
 
     # ------------------------------------------------------------------
     # Flow A: Pass Week 6 with 2 mistakes -> Tier 1 adds Mission 4 Alex drill
@@ -309,6 +350,7 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
         payload={"learner_id": "student_a", "selected_condition_id": "cond_right_parent"},
     )
     _assert(st_w1 == 200 and not w1_bad["passed"], "Wrong Week 6 warmup must fail")
+    _assert(w1_bad["monster_distance"] < 65, "Wrong warmup must shrink Glitch Hound lead")
 
     st_w2, w1_ok = _http_request(
         base_url,
@@ -317,6 +359,10 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
         payload={"learner_id": "student_a", "selected_condition_id": "cond_right_smallest"},
     )
     _assert(st_w2 == 200 and w1_ok["passed"], "Correct Week 6 warmup must pass")
+    _assert(
+        w1_ok["monster_distance"] > w1_bad["monster_distance"],
+        "Passing warmup must push Glitch Hound lead forward",
+    )
 
     # Week 6 M2: make 1 wrong pin mistake, then pass cleanly
     _, start_m2 = _http_request(
@@ -370,6 +416,22 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
         payload={"session_id": sid_w6, "array": [18, 5, 8, 10, 9], "demo_mode": True},
     )
     _assert(vst == 200 and ver_res["verifier_result"]["bug_confirmed"], "Heap test must break")
+
+    tst_locked, _ = _http_request(
+        base_url,
+        "POST",
+        "/mission/teach",
+        payload={
+            "learner_id": "student_a",
+            "chapter_id": "chapter_week6_min_heap",
+            "week_id": "week_6",
+            "selected_option_id": "opt_pick_smallest",
+            "student_explanation": "Both children can be smaller than the parent so min-heap invariant requires checking arr[right] < arr[smallest].",
+            "demo_mode": True,
+        },
+    )
+    _assert(tst_locked == 403, f"Locked Week 6 M3 teach before hold_firm must return 403, got {tst_locked}")
+
     hbst, push_res = _http_request(
         base_url,
         "POST",
@@ -428,6 +490,8 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     _, wks_after_w6_dream = _http_request(base_url, "GET", "/weeks/student_a")
     _assert("bug_line" not in json.dumps(wks_after_w6_dream), "bug_line leaked in /weeks")
     wk6 = next(w for w in wks_after_w6_dream["weeks"] if w["week_id"] == "week_6")
+    wk7_still_locked = next(w for w in wks_after_w6_dream["weeks"] if w["week_id"] == "week_7")
+    _assert(wk7_still_locked["locked"] is True, "Week 7 must stay locked while Week 6 Mission 4 drill is unfinished")
     _assert(wk6["total_missions"] == 4, f"Expected 4 missions on week_6, got {wk6['total_missions']}")
     _assert(wk6["completed_count"] == 3, f"Expected 3/4 completed, got {wk6['completed_count']}")
     _assert(wk6["adaptation_mode"] == "add_alex_drill", "week_6 adaptation_mode must be add_alex_drill")
@@ -448,7 +512,9 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     )
     _, wks_after_drill = _http_request(base_url, "GET", "/weeks/student_a")
     wk6_done = next(w for w in wks_after_drill["weeks"] if w["week_id"] == "week_6")
+    wk7_unlocked = next(w for w in wks_after_drill["weeks"] if w["week_id"] == "week_7")
     _assert(wk6_done["completed_count"] == 4, f"Expected 4/4 after drill, got {wk6_done['completed_count']}")
+    _assert(wk7_unlocked["locked"] is False, "Completing Week 6 Mission 4 drill must unlock Week 7")
     _assert(
         wks_after_drill["recommended_week_id"] == "week_7",
         f"Expected week_7 recommended after finishing drill, got {wks_after_drill['recommended_week_id']}",
@@ -549,8 +615,16 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
     _, wks_regen = _http_request(base_url, "GET", "/weeks/student_a")
     _assert("bug_line" not in json.dumps(wks_regen), "bug_line leaked after regeneration")
     wk7 = next(w for w in wks_regen["weeks"] if w["week_id"] == "week_7")
+    wk8_locked = next(w for w in wks_regen["weeks"] if w["week_id"] == "week_8")
+    _assert(wk8_locked["locked"] is True, "Week 8 must remain locked after Week 7 regeneration")
     _assert(wk7["completed_count"] == 0, f"Regenerated week_7 must reset to 0/3, got {wk7['completed_count']}")
     _assert(wk7["total_missions"] == 3, "Regenerated week_7 must have 3 missions")
+    _assert(
+        wk7["missions"][0]["locked"] is False
+        and wk7["missions"][1]["locked"] is True
+        and wk7["missions"][2]["locked"] is True,
+        "Regenerated week_7 must unlock Door 1 and re-lock Doors 2 and 3",
+    )
     _assert(wk7["regeneration_count"] == 1, "regeneration_count must be 1")
     _assert(wk7["pending_regeneration"] is False, "pending_regeneration must clear after /regenerate")
     _assert(wk7["adaptation_mode"] == "regenerate_week", "adaptation_mode must be regenerate_week")
@@ -605,9 +679,16 @@ def test_dreamer_weakness_flows(base_url: str) -> None:
         f"Clean regenerated Week 7 must advance to Week 8, got {dream_r7['blueprint']['unlocked_chapter_id']}",
     )
     _assert(
+        dream_r7.get("unlocked_next_week_id") == "week_8",
+        f"Expected unlocked_next_week_id == week_8, got {dream_r7.get('unlocked_next_week_id')}",
+    )
+    _assert(
         dream_r7["weakness_logs"][0]["count"] == 3,
         "Historical 3x mistake count must still be preserved",
     )
+    _, wks_after_w7 = _http_request(base_url, "GET", "/weeks/student_a")
+    wk8_unlocked = next(w for w in wks_after_w7["weeks"] if w["week_id"] == "week_8")
+    _assert(wk8_unlocked["locked"] is False, "Clean regenerated Week 7 Dreamer must unlock Week 8")
 
     # Reset cleanup check
     rst_end, _ = _http_request(base_url, "POST", "/learner/student_a/reset")
