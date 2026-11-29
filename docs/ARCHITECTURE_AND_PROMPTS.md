@@ -1,6 +1,7 @@
 # PeerQuest Architecture, Guardrails & Prompts Overview (`team11`)
 
-> **Deliverable Coverage:** Level 2 · Prototype Coding (`Architecture diagram, screenshots, prompts overview`).
+> **Deliverable Coverage:** Level 2 · Prototype Coding (`Architecture diagram, screenshots, prompts overview`).  
+> **Learning Architecture:** Implements our 4 core components (`1. AI Peer on Amazon Bedrock`, `2. Dreamer Feature`, `3. Performance Monitor`, and `Slide-to-Mission Engine`) to support first-year TUM CIT students and non-native speakers with plain-English explanations and active critical thinking during the semester.
 
 ---
 

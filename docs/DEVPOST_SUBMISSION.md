@@ -22,22 +22,22 @@ Use this guide to fill out every section of the **Devpost Project Submission For
 
 ```markdown
 ## Inspiration
-Two nights before an introductory algorithms exam (like TUM IN0007), students spend hours passively re-reading PDF slides and think they understand Binary Heaps, Search Trees, or Linear Probing—until an off-by-one boundary (`while i > 1:`, `arr[mid] > target`, or stopping on a `-2` tombstone) breaks on the exam. Worse, standard AI tutors suffer from sycophancy and code-execution hallucinations: say *"this line looks wrong"* and an LLM tutor often concedes immediately without verifying anything. We asked: **what if the student had to debug and convince a stubborn AI classmate backed by real Python execution?**
+First-year university students (for example, first-year students at TUM CIT in *Grundlagen: Algorithmen und Datenstrukturen*, IN0007) face a tough gap every week of the semester: studying lecture PDFs alone feels boring and unmotivating, students arrive from different coding backgrounds, dense slides often explain poorly and lack practical examples, and large lecture halls make class participation intimidating—especially for non-native speakers. Passive reading builds no active reflection process skills. Worse, when students ask normal AI chatbots for help, the AI is overly empathetic: *even when we are wrong, AI still says we are right*. We asked: **what if we turned weekly slides into an adventure game where students learn deeper by teaching a confident-but-flawed AI classmate backed by real Python execution?**
 
 ## What it does
-**PeerQuest (FlipPeer)** turns solitary Computer Science exam review into a co-op **Cosmic Vault Escape** against **The Off-by-One Glitch Hound**.
+**PeerQuest (FlipPeer)** is built around **active semester learning** (`Slides -> Missions`), turning boring solo review into a co-op **Cosmic Vault Escape** against **The Off-by-One Glitch Hound** (*by teaching someone, we learn better*).
 
-- **Reverse Escape Room with Alex (AI Peer):** Students step through 3 sequential Vault Wings (*Week 6: Priority Queues & Binary Heaps*, *Week 7: Search Trees (BST & AVL)*, *Week 8: Hashing & Linear Probing*), plus custom wings generated from uploaded `.pdf`, `.txt`, or `.md` lecture slides.
-- **3 Sequential Doors per Wing:**
-  - **Door 1 (Warmup Check):** Pick the safe rule snippet and validate it against 3 Python edge cases.
-  - **Door 2 (Catch Alex's Bug):** Drop a Red Pin on the suspicious line, trigger a **deterministic Python Code Verifier** guardrail (passing inputs never convince Alex—only a real breaking counterexample works), use the 3-step Hint Ladder if stuck, and hold firm against Alex's excuse to patch the code to `v2`.
-  - **Door 3 (Teach Alex & Run Dreamer):** Explain the invariant in plain English and trigger **Dreamer**, a 4-stage offline consolidation step (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`).
-- **Adaptive Weakness Outcomes & Escape Mechanics:**
-  - **0 mistakes:** Unlocks the next Vault Wing cleanly.
+- **Team Up with AI Peer Alex (Running on Amazon Bedrock):** Students step through sequential weekly Vault Wings (*Week 6: Priority Queues & Binary Heaps*, *Week 7: Search Trees*, *Week 8: Hashing & Linear Probing*), or drop their own weekly `.pdf`, `.txt`, or `.md` lecture slides to generate custom missions right after class.
+- **3 Sequential Doors per Wing (Turning Slides into Active Reflection):**
+  - **Door 1 (Warmup Check):** Replace abstract formulas with practical examples validated by 3 Python checks.
+  - **Door 2 (Catch Alex's Bug):** Drop a Red Pin on the suspicious line, trigger a **deterministic Python Code Verifier** guardrail (passing inputs never convince Alex—only a real breaking counterexample works), use the 3-step Hint Ladder if stuck, and resist Alex's confident excuse to patch the code to `v2`.
+  - **Door 3 (Teach Alex & Run Dreamer):** Teach Alex why the invariant works in plain English (designed clearly for non-native speakers) and run **Dreamer**, a 4-stage offline consolidation step (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`).
+- **Dreamer Feature & Adaptive Outcomes:**
+  - **0 mistakes:** Unlocks next week's Vault Wing cleanly.
   - **Mistakes in 1 door:** Spawns **Door 4**, where Alex writes a brand-new bug targeting that exact logged weakness, complete with a *"Don't Give In"* alert if the student folds to pushback.
   - **Mistakes in 2+ doors (even after passing):** Prompts **"Repeat This Week"** (Round 2) and regenerates all 3 doors around the student's logged gaps.
   - **Safety & Rescue Nets:** 3 mistakes in a door reveal a plain-English solution summary so learners never stall; hitting `0m` on the Chase HUD launches a Glitch Hound ambush escape challenge to win back a `35m` lead.
-- **Persistence & Auditability:** Skill mastery, persistent weakness counts (kept even after passing), Dreamer logs, and searchable lecture notes persist on **Amazon DynamoDB** and **Amazon S3**, with a live **Agent Trace** drawer auditing every tool and guardrail step.
+- **Performance Monitor & Auditability:** Tracks skill mastery deltas, persistent weakness counts (kept even after passing), Dreamer logs, and searchable S3 lecture notes—helping first-year students enjoy learning more, foster critical thinking, strengthen active reflection skills, raise course evaluation feedback, and earn better grades—with a live **Agent Trace** drawer auditing every guardrail and tool call.
 
 ## How we built it
 - **Frontend:** Next.js 15, React 19, TypeScript, custom obsidian-violet cosmic CSS (`frontend/app/globals.css`), Chase HUD (`ChaseHud.tsx`), sequential Door views (`WarmupMission.tsx`, `BugHuntMission.tsx`, `DreamerMission.tsx`), escape/reward modals (`MonsterCaughtModal.tsx`, `RewardOverlay.tsx`), PDF slide uploader (`UploadSlidesModal.tsx`), and live **Agent Trace** drawer (`AppShell.tsx`).

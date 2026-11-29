@@ -21,10 +21,10 @@ Every required and optional item from the **Before You Hand In** checklist lives
 | Track | Checklist Item | Where to Review |
 | --- | --- | --- |
 | **Level 1 · Idea** | Problem: what it is and who experiences it | [Target Learner & Problem](#target-learner-learning-goal-problem--role-of-the-ai-agent) · [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#1-problem-what-it-is-and-who-experiences-it) |
-| **Level 1 · Idea** | Idea: the AI solution in plain language | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#2-idea-the-ai-solution-in-plain-language) |
-| **Level 1 · Idea** | Use scenario in a real moment | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#3-use-scenario-in-a-real-moment) |
-| **Level 1 · Idea** | Target user and context | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#4-target-user-and-context) |
-| **Level 1 · Idea** | How you would know if it works | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#5-how-we-would-know-if-it-works-success-metrics--evidence-signals) |
+| **Level 1 · Idea** | Idea: the AI solution in plain language | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#3-idea-and-ai-justification) |
+| **Level 1 · Idea** | Use scenario in a real moment | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#4-concrete-use-scenario-in-a-real-moment) |
+| **Level 1 · Idea** | Target user and context | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#2-target-users-and-context) |
+| **Level 1 · Idea** | How you would know if it works | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#5-expected-benefit--how-we-would-know-if-it-works) |
 | **Level 1 · Idea** | 3-minute pitch rehearsed | [`docs/LEVEL1_TEMPLATE.md`](docs/LEVEL1_TEMPLATE.md#7-rehearsed-3-minute-pitch-script--slide-cues) |
 | **Level 2 · Coding** | Working application or prototype | `/frontend` (Next.js 15), `/backend` (FastAPI + Verifier), `/content`, [`run_demo.ps1`](run_demo.ps1) |
 | **Level 2 · Coding** | README with setup instructions and demo steps | [Setup Instructions](#setup-instructions) · [Demo Steps (3 Outcomes)](#demo-steps-multiple-distinct-outcomes) |
@@ -37,13 +37,14 @@ Every required and optional item from the **Before You Hand In** checklist lives
 
 ## Target Learner, Learning Goal, Problem & Role of the AI Agent
 
-- **Target Learner & Context:** First- and second-year CS students studying independently at night for timed algorithm exams (modeled on TUM `IN0007`: *Priority Queues & Binary Heaps*, *Search Trees (BST & AVL)*, and *Hashing & Linear Probing*, plus custom uploaded PDF slides).
-- **Problem:** Students read slide PDFs passively and miss subtle boundary/invariant bugs (`while i > 1`, `arr[mid] > target`, stopping on a `-2` tombstone). Standard AI tutors agree too fast with vague prompts (sycophancy), hallucinate execution results, and forget real recurring mistakes once a student guesses right.
-- **Learning Goal:** Spot exact boundary flaws, craft breaking edge-case counterexamples in Python, defend invariants against peer pushback without folding, and close recurring conceptual gaps across study weeks.
-- **Role of the AI Agents + Deterministic Guardrails:**
-  1. **Alex (`alex_peer.md` on Nova Lite / Nova Pro):** Plays a confident classmate defending flawed code. Strictly blocked by `backend/verifier.py` + `backend/guardrails.py` from conceding unless real Python execution confirms a breaking counterexample—and then delivers one plausible pushback excuse to test student conviction.
-  2. **Dreamer (`dreamer.md` on Nova Pro):** Runs 4-stage offline consolidation (`Orient` -> `Gather Signal` -> `Prune & Resolve Contradictions` -> `Synthesize Next Chapter Blueprint`). Keeps exact mistake counts **even after passing**, unlocking the next wing cleanly (`0` mistakes), adding a targeted **Door 4 Alex Drill** (`1` door mistake), or triggering **Round 2 Week Regeneration** (`2+` door mistakes).
-  3. **Exercise Designer (`exercise_gen.md`):** Converts uploaded `.pdf` / `.txt` / `.md` course slides (`backend/parser.py`) into chronological Vault Wings with custom Warmup & Teach puzzles and unique procedural artwork (`backend/story_art.py`).
+- **Target Learner & Context:** First-year university students learning continuously across their semester — for example, **first-year students at TUM CIT** taking *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`, covering *Priority Queues & Binary Heaps*, *Search Trees*, and *Hashing & Linear Probing*), including **non-native speakers** with diverse prior coding backgrounds.
+- **Problem:** Studying alone feels boring and drains motivation; students arrive with different prior backgrounds; lecture slides often lack detail or practical examples; large-hall participation stays uneven; passive slide reading builds no reflection process skills; and standard AI tutors are overly empathetic (*even if we are wrong, AI still says we are right*).
+- **Learning Goal & Expected Benefit:** Turn weekly lecture slides into an adventure game (`Slides -> Missions`) where students learn better by teaching a confident-but-flawed AI mate. Fosters critical thinking and active reflection process skills, helps non-native speakers with plain-English explanations, raises motivation and subject evaluation feedback, and builds deeper mastery for better course grades.
+- **Core Components & Role of the AI Agents + Deterministic Guardrails:**
+  1. **AI Peer (`Alex` in `alex_peer.md` on Amazon Bedrock Nova Lite / Nova Pro):** Teams up as a confident-but-flawed classmate defending buggy code. Strictly blocked by `backend/verifier.py` + `backend/guardrails.py` from agreeing when the student is wrong or submits a passing input—forcing real counterexamples and one pushback defense.
+  2. **Dreamer Feature (`dreamer.md` on Amazon Bedrock Nova Pro):** Runs 4-stage offline consolidation (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`). Keeps exact mistake counts **even after passing**, unlocking the next wing cleanly (`0` mistakes), adding a targeted **Door 4 Alex Drill** (`1` door mistake), or triggering **Round 2 Week Regeneration** (`2+` door mistakes).
+  3. **Performance Monitor (`/progress` on DynamoDB + S3):** Tracks Skill Mastery deltas, persistent Logged Weaknesses & Mistake Counts, Dreamer logs, and searchable lecture notes so learners reflect on steady weekly growth.
+  4. **Slide-to-Mission Engine (`backend/parser.py` + `exercise_gen.md`):** Converts weekly `.pdf` / `.txt` / `.md` slides into chronological Vault Wings with custom Warmup & Teach puzzles and unique procedural artwork (`backend/story_art.py`).
 
 ---
 

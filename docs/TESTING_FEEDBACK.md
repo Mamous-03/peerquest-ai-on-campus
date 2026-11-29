@@ -1,6 +1,7 @@
 # PeerQuest Testing Feedback & Verification Log (`team11`)
 
-> **Deliverable Coverage:** Level 2 · Prototype Coding Item 5 (`Testing feedback recorded`).
+> **Deliverable Coverage:** Level 2 · Prototype Coding Item 5 (`Testing feedback recorded`).  
+> **Focus:** Verifies that PeerQuest counters overly empathetic AI answers, gives first-year and non-native learners plain-English clarity, fosters critical thinking + active reflection, and rewards weekly engagement.
 
 ---
 

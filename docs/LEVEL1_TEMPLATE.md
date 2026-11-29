@@ -1,69 +1,83 @@
 # PeerQuest (FlipPeer) — Reply AI on Campus Level 1 & Pitch Pack (`team11`)
 
-> **Course Context:** Built around TUM CIT *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`) and CS1/CS2 algorithm study sessions.  
-> **Deliverable Coverage:** Level 1 · Idea (all 6 checklist items: Problem, Idea, Use Scenario, Target User & Context, Success Evidence, and 3-Minute Rehearsed Pitch).
+> **Main Direction:** Learning continuously across the first-year university semester  
+> **Course Example:** First-year TUM CIT students taking *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`)  
+> **Deliverable Coverage:** Level 1 · Idea (all 5 core design steps: Problem, Target Users, Idea & AI Justification, Concrete Scenario, Expected Benefit / How We Know If It Works, plus Inclusion & 3-Minute Pitch).
 
 ---
 
 ## 1. Problem: What It Is and Who Experiences It
 
-- **Who experiences it:** First-year Computer Science students studying alone before timed algorithm exams (for example, TUM `IN0007` Binary Heaps, Binary Search Trees, and Hashing with Linear Probing).
-- **Passive reading illusion:** Students scan lecture slides and solution PDFs without testing boundary cases (`arr[right] < arr[smallest]`, splitter keys `arr[mid] >= target`, or deleted tombstones `-2`), so off-by-one bugs only surface during the exam.
-- **AI tutor sycophancy & hallucination:** Standard chat tutors agree too quickly with vague claims ("yes, good catch!") or hallucinate code execution outcomes instead of forcing the learner to prove a flaw against real execution.
-- **Session amnesia across study nights:** Plain chat threads mix resolved mistakes from days ago with active blind spots and reset after passing, so next-session practice does not adapt to real recurring weaknesses.
+First-year Computer Science students struggle to build genuine mastery during lecture-heavy semesters for seven core reasons:
+
+- **Studying alone is boring & unmotivating:** Re-reading static lecture notes week after week drains focus and lowers motivation to practice consistently.
+- **Different backgrounds per student:** First-year cohorts arrive with wide differences in prior coding and math experience, so one-pace lectures leave many behind.
+- **Info from slides is not enough & explains poorly:** Dense slides often skip intermediate reasoning, making invariants and loop boundaries hard to grasp on first read.
+- **Lost purpose of study (lack of practical examples):** Abstract pseudocode feels disconnected from real code behavior when concrete, runnable examples are missing.
+- **Class participation is not aligned / stays low:** In large first-year lecture halls, shy students and non-native speakers rarely speak up to test their understanding live.
+- **Passive learning builds no reflection process skills:** Skimming slides gives a false sense of fluency without practicing the reflection cycle (`spot assumption -> test edge case -> explain why`).
+- **Standard AI tutors are overly empathetic toward users (sycophancy):** General chatbots agree too quickly—*"even if we're wrong, AI still says we're right"*—confirming flawed reasoning instead of checking real code behavior.
 
 ---
 
-## 2. Idea: The AI Solution in Plain Language
+## 2. Target Users and Context
 
-**PeerQuest** turns solitary algorithm exam prep into a live **Cosmic Vault Escape** with an AI classmate named **Alex**:
-
-1. **Flip the tutoring role:** Instead of asking an AI tutor for answers, the student audits Alex's flawed code across sequential **Vault Wings** (`Week 6: Priority Queues & Binary Heaps`, `Week 7: Search Trees (BST & AVL)`, `Week 8: Hashing & Linear Probing`, plus custom wings generated from uploaded `.pdf`, `.txt`, or `.md` lecture slides).
-2. **Three sequential doors per Vault Wing:**
-   - **Door 1 (Warmup Check):** Pick the safe boundary or loop rule and run 3 real Python checks before entering.
-   - **Door 2 (Catch Alex's Bug):** Pin the buggy line, pass a concrete **breaking input** through a **deterministic Python Code Verifier**, and hold firm against Alex's plausible counter-argument (with a 3-step Hint Ladder and a 3-mistake plain-English solution reveal so learners never stall).
-   - **Door 3 (Teach Alex & Run Dreamer):** Explain the core invariant in plain English and run **Dreamer**, a 4-stage offline memory step (`Orient` -> `Gather Signal` -> `Prune & Resolve Contradictions` -> `Synthesize Next Chapter Blueprint`).
-3. **Why AI + deterministic tools are both essential:**
-   - Static multiple-choice quizzes cannot react to free-text explanations or simulate social peer pushback.
-   - Pure LLMs cannot reliably execute code or stay honest under persuasive prompts. Our **Code Guardrail** (`backend/verifier.py` + `backend/guardrails.py`) blocks Alex from conceding whenever a test input passes Alex's buggy draft.
-   - **Adaptive Dreamer loop (3 real outcomes):**
-     - **0 mistakes:** Unlocks the next Vault Wing cleanly.
-     - **Mistakes in 1 door:** Adds **Door 4**, where Alex writes a brand-new bug targeting that exact logged weakness.
-     - **Mistakes in 2+ doors (even after passing):** Prompts **"Repeat This Week"** (Round 2) and regenerates all 3 doors around the learner's weakness count.
-     - **0m Glitch Hound Chase:** Dropping to `0m` triggers an ambush Python escape check targeted at the learner's latest gap before letting the learner break free to `35m`.
+- **Main target users:** First-year university students learning continuously throughout their semester — for example, **first-year students at TUM CIT** (*School of Computation, Information and Technology*) enrolled in foundational courses such as *Grundlagen: Algorithmen und Datenstrukturen* (`IN0007`).
+- **Non-native speakers:** International and non-native speakers studying complex technical material across German and English terminology, who benefit from plain-English explanations, short focused steps, and clean LaTeX/umlaut slide parsing (`backend/parser.py`).
+- **Usage context:** Ongoing weekly self-study right after lectures (for example, Week 5 or Week 6 of the semester) to turn slides into interactive quests, participate actively at home, and grow steadily week by week.
+- **Explicit non-goals:** Not an automated grading pipeline for senior software engineers or large production repositories.
 
 ---
 
-## 3. Use Scenario in a Real Moment
+## 3. Idea and AI Justification
 
-> **10:15 PM · Two Nights Before the TUM `IN0007` Exam**  
-> Maya opens PeerQuest alone in her dorm to review *Week 6: Priority Queues & Binary Heaps* with 65m ahead of **The Off-by-One Glitch Hound**. She drops her own `IN0007` PDF slides into **+ Add Week from Slides** for `Week 5` (`Graph Traversal`), which unlocks right before `Week 6` with unique artwork, then enters `Week 6 Door 1`. After clearing all 3 Python heap checks, she steps into **Door 2** to review Alex's `siftDown` draft. She suspects line 9 (`if right < n and arr[right] < arr[i]:`) compares the right child to `i` instead of `smallest`. Hoping for a quick pass, she runs a normal array `[10, 5, 12, 14, 15]` first—Alex pushes back immediately because the Python Code Verifier confirms `[5, 10, 12, 14, 15]` still passes! Forced to think deeper, Maya crafts `[18, 5, 8, 10, 9]`, breaking Alex's draft (`[8, 5, 18, 10, 9]` vs `[5, 9, 8, 10, 18]`), and holds firm with a two-sentence invariant explanation. Even after passing `Door 2` and `Door 3`, Dreamer remembers her earlier mistakes across two doors, prompts **Repeat This Week**, and logs `Finding a Failing Test Case` in her persistent Progress & Notes dashboard backed by Amazon DynamoDB and S3.
+**Core Concept:** *"Turning learning into an adventure game (`Slides -> Missions`). By teaching someone -> we learn better."*
+
+Instead of passively reading slides or asking an overly agreeable AI chatbot for solutions, students **team up with a confident-but-flawed AI classmate named Alex** and teach Alex why flawed code fails inside a 3-door **Cosmic Vault Escape** ahead of **The Off-by-One Glitch Hound**.
+
+### Four Core Components (`Slides -> Missions -> Feedback -> Progress`)
+
+1. **AI Peer (`Alex`, running on Amazon Bedrock):** Powered by `eu.amazon.nova-lite-v1:0` and `eu.amazon.nova-pro-v1:0` with strict `Pydantic v2` schemas. Guarded by our **deterministic Python Code Verifier & Guardrail** (`backend/verifier.py`, `backend/guardrails.py`), Alex defends buggy drafts with classmate pushback and **cannot concede when the student is wrong or submits a passing input**.
+2. **Dreamer Feature (`dreamer.md` on Amazon Bedrock Nova Pro):** Offline 4-stage consolidation (`Orient -> Gather Signal -> Prune & Resolve Contradictions -> Synthesize Next Chapter Blueprint`). Unlike tools that forget struggles once you pass, Dreamer keeps exact weekly mistake logs:
+   - **0 mistakes:** Unlocks the next Vault Wing cleanly.
+   - **Mistakes in 1 door:** Adds **Door 4**, where Alex writes a brand-new bug targeting that exact weakness.
+   - **Mistakes in 2+ doors (even after passing):** Prompts **"Repeat This Week" (Round 2)** and regenerates all 3 doors around the learner's logged gaps.
+   - **0m Glitch Hound Chase:** Dropping to `0m` triggers an interactive Python escape check focused on the student's latest weakness.
+3. **Performance Monitor (`Progress & Notes` on DynamoDB + S3):** Tracks skill mastery deltas, persistent weakness logs & mistake counts, Dreamer consolidation logs, and searchable lecture notes so learners reflect objectively on weekly progress.
+4. **Slide-to-Mission Engine (`backend/parser.py` + `exercise_gen.md`):** Lets first-year students drop weekly `.pdf`, `.txt`, or `.md` lecture slides right after class to generate playable 3-door Vault Wings with chronological unlocking and unique procedural artwork (`backend/story_art.py`).
+
+### Why Both AI and Deterministic Tools Are Necessary
+
+- Static quizzes cannot read free-text student explanations or challenge whether a student stands firm under social peer pushback.
+- Pure LLMs hallucinate code traces and suffer from sycophancy; our deterministic Python Verifier and `enforce_peer_output()` guarantee Alex only yields when Python confirms a real failing counterexample.
 
 ---
 
-## 4. Target User and Context
+## 4. Concrete Use Scenario in a Real Moment
 
-- **Primary target user:** First- and second-year university Computer Science students (ages 18–23) studying algorithms and data structures (`IN0007`, CS1/CS2) independently on a laptop during evening study blocks or pre-exam cramming.
-- **Device & usage context:** Desktop or tablet browser at night, switching between university lecture PDFs/exercise sheets and interactive debugging challenges (10–20 minute focused Vault Wing runs).
-- **Explicit non-goals:** Not an automated grading replacement for large multi-file production repositories or senior engineering interviews.
+> **Mid-Semester · Week 5 / Week 6 at TUM CIT (`Grundlagen: Algorithmen und Datenstrukturen`)**  
+> Jonas is a first-year student at TUM CIT and a non-native speaker finishing his Week 5 and Week 6 lectures. Back in the lecture hall, the fast pace left him hesitant to ask questions, and re-reading the dense PDF slides alone feels boring without practical examples—while a normal AI chat just agrees politely whenever he guesses vaguely.  
+> Back at his desk during regular weekly study, Jonas opens **PeerQuest** and turns his Week 5 slides into a playable Vault Wing (`Slides -> Missions`), then enters **Week 6: Priority Queues & Binary Heaps** with 65m ahead of **The Off-by-One Glitch Hound**. In **Door 1**, practical Python checks let him verify the min-heap right-child condition hands-on. In **Door 2**, he spots suspicious line 9 in Alex's `siftDown` draft and tries normal input `[10, 5, 12, 14, 15]` first. Unlike an overly empathetic chatbot, PeerQuest's Code Guardrail proves Alex's draft still passes that input and blocks concession. Reflecting critically, Jonas constructs breaking counterexample `[18, 5, 8, 10, 9]`, holds firm against Alex's confident excuse, and teaches Alex why the min-heap invariant holds in plain English in **Door 3**. **Dreamer** logs his mistakes cleanly, updates his **Performance Monitor**, and prepares his next weekly challenge.
 
 ---
 
-## 5. How We Would Know If It Works (Success Metrics & Evidence Signals)
+## 5. Expected Benefit & How We Would Know If It Works
 
-1. **Lower false-positive debugging rate (`total_false_positives`):** Fewer accidental pins on valid lines from Round 1 to Round 2 / later wings.
-2. **Verified bug-proof discipline (`VERIFIER_BUG_CONFIRMED` vs `VERIFIER_PASS_GUARDRAIL_BLOCKED`):** Learners move from passing smoke tests to crafting edge-case counterexamples (such as single-element arrays, both children smaller than parent, or deleted tombstone `-2` slots).
-3. **Anti-sycophancy improvement (`hold_firm` vs `fold_to_peer`):** Tracked live via `pushback_outcomes` across repeated sessions after Door 4 sycophancy alerts (`"Don't Give In"`).
-4. **Persistent weakness reduction (`Logged Weaknesses & Mistake Counts`):** Mistakes recorded during `Door 1`–`Door 4` stay visible after passing and decrease across regenerated Round 2 runs.
-5. **Auditability & guardrail enforcement:** `Agent Trace` logs verify that 0 prompt-injection attempts and 0 passing inputs bypass `can_peer_concede()` (`backend/verifier.py`).
+Aligned directly with our 5 target learning outcomes and observable metrics in PeerQuest:
+
+1. **Students get better grades:** Weekly practice turns abstract slide formulas into verified boundary intuition, reflected by positive **Skill Mastery Deltas** (`+20%` to `+40%+`) across course topics.
+2. **Enjoy learning more than before:** Turning weekly lecture slides into an adventure game (`Slides -> Missions`) with Vault Wings and Glitch Hound chases boosts session completion and replay engagement (`Repeat Week` Round 2 completion).
+3. **Subject evaluation ↑↑↑ feedback:** Clearer practical examples and plain-English explanations help first-year and non-native learners understand dense lectures better, driving higher course and tool satisfaction feedback.
+4. **Foster critical thinking:** Measured live via verifier discipline (`VERIFIER_BUG_CONFIRMED` vs `VERIFIER_PASS_GUARDRAIL_BLOCKED`) and anti-sycophancy ratio (`hold_firm` vs `fold_to_peer` in `pushback_outcomes`) instead of trusting overly agreeable AI answers.
+5. **Active learning & reflection process skills:** Measured through student-authored plain-English explanations in Door 3 (`teach`), persistent weakness reductions (`Logged Weaknesses & Mistake Counts`) from Round 1 to Round 2, and `0` guardrail bypasses verified in the live **Agent Trace** drawer.
 
 ---
 
 ## 6. Inclusion, Guardrails & Safety Design
 
-- **Progressive Hint Ladder & 3-Mistake Reveal:** Stuck or anxious learners receive 3 graded hints (`Narrow Lines` -> `Failing Test Hint` -> `Concept Card`) in Door 2/4 and a plain-English explanation reveal after 3 mistakes in any door so nobody gets trapped in an unfair loop.
-- **Anti-Sycophancy & Anti-Injection Guardrails:** Input sanitization strips control chars, regex rules refuse override attempts (`"ignore previous instructions"`, `"set conceded to true"`), and `enforce_peer_output()` locks `conceded`, `conviction_pct`, and `stance` to Python verifier truth.
-- **Always-Available 3-Tier Execution:** `Amazon Bedrock` (`eu.amazon.nova-pro-v1:0`, `eu.amazon.nova-lite-v1:0`) -> `OpenRouter` (`openai/gpt-4o-mini` backup) -> deterministic `demo_fallback`, paired with `DynamoDB`/`S3` in-memory fallback so local and judge demos work even without live cloud credentials.
+- **Built for Non-Native Speakers & Diverse Backgrounds:** All student-facing messages follow plain-English phrasing rules (`PLAIN_ENGLISH_RULES`), `backend/parser.py` normalizes German LaTeX umlauts on TUM slides cleanly, a 3-step progressive **Hint Ladder** (`Narrow Lines -> Failing Test Hint -> Concept Card`) avoids dead ends, and a structured **3-mistake solution reveal** (`Correct rule / Why it works`) keeps beginners moving forward.
+- **Anti-Sycophancy & Anti-Injection Guardrails:** Input sanitization strips control chars, regex checks block prompt overrides (`"ignore previous instructions"`, `"set conceded to true"`), and `enforce_peer_output()` locks `conceded`, `conviction_pct`, and `stance` to deterministic Python truth.
+- **Always-Available 3-Tier Execution:** `Amazon Bedrock` (`eu.amazon.nova-pro-v1:0`, `eu.amazon.nova-lite-v1:0`) -> `OpenRouter` (`openai/gpt-4o-mini` backup) -> deterministic `demo_fallback`, backed by DynamoDB/S3 with automatic in-memory fallback.
 
 ---
 
@@ -73,8 +87,8 @@
 
 | Time | Section | Presenter / Slide Cue | Spoken Script |
 | --- | --- | --- | --- |
-| **0:00 – 0:25** | **Hook & Problem** | Title Slide (`00-cover-hero.png`) | *"Two nights before a Data Structures exam, students read hundreds of PDF slides and think they know Binary Heaps or Hashing—until one off-by-one boundary breaks on paper. Standard AI tutors make this worse: say 'this looks wrong' and they immediately agree, even when you didn't prove anything."* |
-| **0:25 – 0:55** | **The Idea: PeerQuest** | Escape Map (`01-home-escape-map.png` + `02-slide-upload-weeks.png`) | *"PeerQuest flips the AI into a stubborn classmate named Alex. Each study week becomes a 3-door Cosmic Vault Wing hunted by the Off-by-One Glitch Hound. Upload your own university PDF slides—here Week 5 unlocks before open Week 6 with unique artwork—and step through Door 1 Python checks, Door 2 Bug Hunt, and Door 3 Concept Teaching."* |
-| **0:55 – 1:45** | **Live Guardrails (Outcome 1 & 2)** | Demo Video `0:33 – 1:21` (`03` & `04` screenshots) | *"In Door 2, pinning buggy line 9 activates our deterministic Python Code Verifier. Watch what happens when we run a passing array first: our Code Guardrail blocks Alex from conceding until we submit `[18, 5, 8, 10, 9]`, where both children beat the parent. Even then, Alex pushes back with an excuse—only holding firm with proof patches Alex's code to v2."* |
-| **1:45 – 2:30** | **Adaptive Dreamer & Escape (Outcome 3)** | Demo Video `1:21 – 2:13` (`05`, `06`, `07` screenshots) | *"Here is where PeerQuest remembers what normal tutors forget: mistakes stay logged even after you pass. Mistakes in 1 door spawn Door 4—a brand-new bug written by Alex targeting that exact weakness, plus a 'Don't Give In' alert if you fold. Mistakes across 2+ doors trigger 'Repeat This Week' Round 2 regeneration. And if you hit 0 meters, the Glitch Hound corners you in a targeted escape check."* |
-| **2:30 – 3:00** | **Architecture, Verification & Impact** | Progress + Trace (`08`, `09`, `10` screenshots) | *"Under the hood: Next.js, FastAPI, Amazon Bedrock Nova Pro and Lite with strict Pydantic v2 schemas, DynamoDB for persistent weakness state, and S3 for searchable study notes—all inspectable in the live Agent Trace drawer and verified by 5 automated backend test suites including live AWS persistence. Don't ask AI for the answer—debug the AI and escape the vault."* |
+| **0:00 – 0:25** | **Hook & Problem** | Title Slide (`00-cover-hero.png`) | *"Think about a first-year student at TUM CIT in Week 5 of Algorithms and Data Structures. Different coding backgrounds, dense lecture slides lacking practical examples, and big halls where non-native speakers hesitate to participate—studying alone feels boring and passive. Worse, when students ask normal AI chatbots for help, the AI is overly empathetic: even if you are wrong, it still says you are right."* |
+| **0:25 – 0:55** | **The Idea: PeerQuest** | Escape Map (`01-home-escape-map.png` + `02-slide-upload-weeks.png`) | *"Our direction is active learning across the semester: turning learning into an adventure game, because by teaching someone, we learn better. Upload your weekly lecture slides—like Week 5 here—and PeerQuest turns them into 3-door Cosmic Vault Wings hunted by the Off-by-One Glitch Hound, where you team up with a confident-but-flawed AI classmate named Alex."* |
+| **0:55 – 1:45** | **AI Peer on Bedrock & Guardrails** | Demo Video `0:33 – 1:21` (`03` & `04` screenshots) | *"In Door 1, practical Python edge checks replace passive reading. In Door 2, pinning buggy line 9 activates our AI Peer on Amazon Bedrock and our Python Code Verifier. Run a passing array first and the guardrail stops Alex from falsely agreeing with you. Only a breaking counterexample `[18, 5, 8, 10, 9]`—plus holding firm against Alex's excuse—patches the code to v2."* |
+| **1:45 – 2:30** | **Dreamer Feature & Escape** | Demo Video `1:21 – 2:13` (`05`, `06`, `07` screenshots) | *"Next is our Dreamer feature: unlike chat tutors that forget struggles once you pass, Dreamer logs every mistake persistently. Mistakes in 1 door spawn Door 4—a brand-new bug targeting your exact gap, plus a 'Don't Give In' alert if you fold. Mistakes across 2+ doors trigger 'Repeat This Week' Round 2 regeneration, and hitting 0 meters fires a Glitch Hound escape check."* |
+| **2:30 – 3:00** | **Performance Monitor & Outcomes** | Progress + Trace (`08`, `09`, `10` screenshots) | *"Finally, our Performance Monitor tracks mastery deltas, persistent weaknesses, and searchable S3 notes in plain English, with every Bedrock call and guardrail verifiable live in Agent Trace. All 5 backend test suites and live AWS checks pass. The result: students foster critical thinking, build reflection skills, enjoy learning more, and earn better grades week after week."* |

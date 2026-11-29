@@ -5,7 +5,7 @@ Complete hackathon deliverables for **PeerQuest (FlipPeer)** (`team11`, Reply St
 | File / Folder | Purpose | Checklist Mapping |
 | --- | --- | --- |
 | [`../README.md`](../README.md) | Main project guide, setup steps, multi-outcome demo steps, inline architecture & screenshots | Level 2 · Prototype Coding (`1`–`6`) |
-| [`LEVEL1_TEMPLATE.md`](LEVEL1_TEMPLATE.md) | Problem, Idea in plain language, 10 PM use scenario, Target User, Evidence metrics, Rehearsed 3-minute pitch script | Level 1 · Idea (`1`–`6`) |
+| [`LEVEL1_TEMPLATE.md`](LEVEL1_TEMPLATE.md) | 5-step semester learning design (Problem, Target Users incl. TUM CIT & non-native speakers, Idea & 4 components, Mid-semester scenario, Expected Benefits) + 3-minute pitch script | Level 1 · Idea (`1`–`6`) |
 | [`TESTING_FEEDBACK.md`](TESTING_FEEDBACK.md) | Automated verification suites + recorded iterative playtest feedback & fixes shipped | Level 2 · Item `5` (`Testing feedback recorded`) |
 | [`ARCHITECTURE_AND_PROMPTS.md`](ARCHITECTURE_AND_PROMPTS.md) | Mermaid architecture diagram, guardrails/tools matrix, all 3 versioned prompts overview, full screenshot walkthrough | Level 2 · Item `6` (`Architecture diagram, screenshots, prompts overview`) |
 | [`DEVPOST_SUBMISSION.md`](DEVPOST_SUBMISSION.md) | Ready-to-paste Devpost Markdown sections, tags, links, 3:2 image gallery guide, and video upload guide | Devpost Project Submission Form |

@@ -1,12 +1,12 @@
 # PeerQuest Frontend (`/frontend`)
 
-Next.js 15 App Router dashboard for **PeerQuest · Escape the Glitch Vault**, connected live to the FastAPI, Python Code Verifier, PDF parser, Amazon Bedrock Nova, OpenRouter failover, DynamoDB, and S3 backend.
+Next.js 15 App Router dashboard for **PeerQuest · Escape the Glitch Vault** (`Slides -> Missions`), built for first-year TUM CIT students and non-native speakers learning continuously across the semester. Connected live to the FastAPI backend, Python Code Verifier, PDF slide parser, Amazon Bedrock Nova, OpenRouter failover, DynamoDB, and S3.
 
 ## Prerequisites
 
-1. Start the FastAPI backend on `http://localhost:8000` (from the repository root):
+1. Start the FastAPI backend on `http://127.0.0.1:8000` (from the repository root):
    ```powershell
-   backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000
+   backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
    ```
 2. Install and start the frontend on `http://localhost:3000`:
    ```powershell
@@ -17,17 +17,14 @@ Next.js 15 App Router dashboard for **PeerQuest · Escape the Glitch Vault**, co
 
 ## Environment Variable
 
-Set `NEXT_PUBLIC_API_BASE_URL` if the backend runs on another host or port (defaults to `http://localhost:8000`).
+Set `NEXT_PUBLIC_API_BASE_URL` if the backend runs on another host or port (defaults to `http://127.0.0.1:8000`).
 
 ## Main Routes
 
 | Route | Feature |
 | --- | --- |
-| `/` | Cosmic `Your Learning Journey`, Glitch Hound escape bar, week cards, Alex companion, Dreamer preview, and PDF/TXT slide upload (`POST /chapters/generate`) |
-| `/quest` | 3-card sci-fi `MISSIONS` spotlight carousel for Doors 1–4 across Week 1 and uploaded weeks |
-| `/play` | Interactive Mission 1 (`POST /mission/trace`), Mission 2 (`POST /mission/patch`), and Mission 3 Concept Teach (`POST /mission/teach`) |
-| `/desk/[slug]` | Live Mission 4 Boss Desk (`POST /session/start`, clickable code lines, Red Pin, Python Code Verifier, Adversarial Pushback, and 4-stage Dreamer Nova Pro consolidation) |
-| `/peer` | Live AI Peer Alex workspace (`POST /session/chat` on Nova Lite) |
-| `/challenges` | Direct launchers into all Boss rooms including uploaded `bst_locate` chapters |
-| `/progress` | Persisted DynamoDB mastery deltas, blind spots, Dreamer history, and S3 lecture notes CRUD |
-| `/achievements` | Live achievement badges derived from persisted missions and S3 notes |
+| `/` | **My Quest:** Glitch Hound Chase HUD (`ChaseHud.tsx`), sequential Vault Wing cards (`Weeks 6–8` + uploaded weeks), `student_a` / `student_b` switcher, `+ Add Week from Slides` modal (`POST /chapters/generate`), and live **Agent Trace** drawer |
+| `/week/[weekId]` | Vault Wing mission overview across sequential Doors 1–3 (plus adaptive Door 4 Alex Drill or Round 2 regeneration) |
+| `/week/[weekId]/mission/[missionNum]` | Interactive Door views: **Door 1** (`WarmupMission.tsx` practical Python checks), **Door 2 & Door 4** (`BugHuntMission.tsx` Red Pin + Verifier Code Guardrail + Hint Ladder + Pushback + 3-mistake solution reveal), and **Door 3** (`DreamerMission.tsx` Teach Alex + 4-stage Dreamer consolidation) |
+| `/progress` | **Performance Monitor & Notes:** Persisted DynamoDB Skill Mastery deltas, Logged Weaknesses & Mistake Counts (kept even after passing), Dreamer Consolidation Log, and searchable Amazon S3 study notes |
+| `/desk/[slug]` | Direct chapter debugging desk launcher |
